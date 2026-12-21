@@ -18,6 +18,7 @@ import (
 type wasmGrantRecord struct {
 	Digest string     `json:"digest"`
 	Grant  wasm.Grant `json:"grant"`
+	Slug   string     `json:"slug,omitempty"`
 }
 
 // wasmAppHost 实现 internal/wasm.Host；Lua 与 Wasm 的日志和 plugin_data 命名空间规则一致。
@@ -54,7 +55,15 @@ var allowedWasmHooks = map[string]bool{
 	"post_pre_save": true, "post_saved": true, "post_deleted": true,
 }
 
-func (a *App) wasmGrantKey(slug string) string { return "wasm_grants_" + slug }
+func (a *App) wasmGrantKey(slug string) string {
+	key := "wasm_grants_" + slug
+	if len(key) <= 64 {
+		return key
+	}
+	// options.option_key 最长 64 字节；长 slug 使用稳定哈希，原 slug 由授权记录保留。
+	sum := sha256.Sum256([]byte(slug))
+	return "wasm_grants_" + hex.EncodeToString(sum[:])[:40]
+}
 
 func (a *App) readWasmManifest(slug string) (wasm.Manifest, string, error) {
 	if !pluginSlugPattern.MatchString(slug) {
@@ -157,7 +166,7 @@ func (s *reqState) saveWasmGrant(slug, token string, storage, clock bool, httpTe
 		if err != nil {
 			return nil
 		}
-		record := wasmGrantRecord{Digest: digest, Grant: grant}
+		record := wasmGrantRecord{Digest: digest, Grant: grant, Slug: slug}
 		encoded, err := json.Marshal(record)
 		if err != nil {
 			return err
