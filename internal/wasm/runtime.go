@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,11 +155,21 @@ func readRegularLimited(path string, max int64) ([]byte, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > max {
 		return nil, errors.New("file invalid or too large")
 	}
-	f, err := os.Open(path)
+	// 以父目录为根打开，避免检查后被替换为指向外部的符号链接；打开后再核对描述符。
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(filepath.Base(path))
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() <= 0 || fi.Size() > max {
+		return nil, errors.New("file invalid or too large")
+	}
 	return io.ReadAll(io.LimitReader(f, max+1))
 }
 
@@ -414,19 +425,23 @@ func utf8Valid(data []byte) bool {
 }
 
 func guestWriteResult(m api.Module, ptr, max uint32, data []byte) int32 {
-	if uint32(len(data)) > max {
+	n := len(data)
+	if n > math.MaxInt32 {
 		return hostCodeTooSmall
 	}
-	if m == nil || m.Memory() == nil || uint64(ptr)+uint64(len(data)) > uint64(m.Memory().Size()) {
+	if uint64(n) > uint64(max) {
+		return hostCodeTooSmall
+	}
+	if m == nil || m.Memory() == nil || uint64(ptr)+uint64(n) > uint64(m.Memory().Size()) {
 		return hostCodeFailed
 	}
-	if len(data) == 0 {
+	if n == 0 {
 		return 0
 	}
 	if !m.Memory().Write(ptr, data) {
 		return hostCodeFailed
 	}
-	return int32(len(data))
+	return int32(n)
 }
 
 // Invoke 以 JSON 为 ABI：调用导出函数 hook_<name>(input_ptr,input_len) -> packed(ptr,len)。
@@ -522,10 +537,11 @@ func (r *Runtime) invokeExport(parent context.Context, export string, input []by
 	if err != nil || len(allocRes) != 1 {
 		return nil, fmt.Errorf("wasm alloc failed or timed out: %v", err)
 	}
-	inPtr := uint32(allocRes[0])
-	if inPtr == 0 || uint64(inPtr)+uint64(len(input)) > uint64(mem.Size()) {
+	allocPtr := allocRes[0]
+	if allocPtr == 0 || allocPtr > math.MaxUint32 || allocPtr+uint64(len(input)) > uint64(mem.Size()) {
 		return nil, errors.New("wasm alloc returned invalid range")
 	}
+	inPtr := uint32(allocPtr)
 	if len(input) > 0 && !mem.Write(inPtr, input) {
 		return nil, errors.New("wasm memory write failed")
 	}

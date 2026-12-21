@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -322,7 +323,7 @@ func ExtractToTemp(data []byte, parent string, opts Options) (string, error) {
 	if strings.TrimSpace(parent) == "" {
 		return "", fmt.Errorf("%w: empty parent directory", ErrInvalidOption)
 	}
-	if err := os.MkdirAll(parent, 0o755); err != nil {
+	if err := os.MkdirAll(parent, 0o755); err != nil { // #nosec G301 -- 部署目录需 0755 供同宿主读取主题/插件静态资源，无组/其他写权限
 		return "", fmt.Errorf("%w: create parent directory: %w", ErrExtractFailed, err)
 	}
 	tmpDir, err := os.MkdirTemp(parent, ".tmp-")
@@ -336,7 +337,7 @@ func ExtractToTemp(data []byte, parent string, opts Options) (string, error) {
 		return "", cause
 	}
 
-	if err := extractEntries(zr.File, tmpDir, &cfg, int64(len(data))); err != nil {
+	if err := extractEntries(zr.File, tmpDir, &cfg, uint64(len(data))); err != nil {
 		return cleanup(err)
 	}
 	if !cfg.keepWrapper {
@@ -347,13 +348,19 @@ func ExtractToTemp(data []byte, parent string, opts Options) (string, error) {
 	if err := checkRequiredFiles(tmpDir, cfg.required); err != nil {
 		return cleanup(err)
 	}
-	if err := os.Chmod(tmpDir, 0o755); err != nil {
+	if err := os.Chmod(tmpDir, 0o755); err != nil { // #nosec G302 -- 解包目录需 0755 供同宿主读取静态资源，无组/其他写权限
 		return cleanup(fmt.Errorf("%w: set temp directory permissions: %w", ErrExtractFailed, err))
 	}
 	return tmpDir, nil
 }
 
-func extractEntries(files []*stdzip.File, tmpDir string, cfg *extractConfig, archiveSize int64) error {
+func extractEntries(files []*stdzip.File, tmpDir string, cfg *extractConfig, archiveSize uint64) error {
+	// 通过 os.Root 把条目落盘限制在临时目录内，避免依赖已校验的相对路径直接拼接。
+	root, err := os.OpenRoot(tmpDir)
+	if err != nil {
+		return fmt.Errorf("%w: open temp directory: %w", ErrExtractFailed, err)
+	}
+	defer root.Close()
 	seen := make(map[string]bool, len(files))    // 显式条目名（小写）→ 已出现
 	fileSet := make(map[string]bool, len(files)) // 已登记普通文件（小写）
 	dirSet := make(map[string]bool, len(files))  // 已登记目录（显式或作为前缀隐式出现）
@@ -439,25 +446,29 @@ func extractEntries(files []*stdzip.File, tmpDir string, cfg *extractConfig, arc
 
 		declared := f.UncompressedSize64
 		compressed := f.CompressedSize64
-		if compressed > uint64(archiveSize) {
+		if compressed > archiveSize {
 			return fmt.Errorf("%w: entry %q declared compressed size %d exceeds archive size", ErrInvalidArchive, rel, compressed)
 		}
-		if declared > uint64(cfg.maxEntryBytes) {
+		if declared > math.MaxInt64 {
 			return fmt.Errorf("%w: entry %q declares %d bytes, limit %d", ErrEntryTooLarge, rel, declared, cfg.maxEntryBytes)
 		}
-		if declared > uint64(cfg.maxTotalBytes-totalDeclared) {
-			return fmt.Errorf("%w: entry %q declares %d bytes, remaining total budget %d", ErrTotalTooLarge, rel, declared, cfg.maxTotalBytes-totalDeclared)
+		declaredBytes := int64(declared)
+		if declaredBytes > cfg.maxEntryBytes {
+			return fmt.Errorf("%w: entry %q declares %d bytes, limit %d", ErrEntryTooLarge, rel, declaredBytes, cfg.maxEntryBytes)
 		}
-		if declared > 0 {
+		if declaredBytes > cfg.maxTotalBytes-totalDeclared {
+			return fmt.Errorf("%w: entry %q declares %d bytes, remaining total budget %d", ErrTotalTooLarge, rel, declaredBytes, cfg.maxTotalBytes-totalDeclared)
+		}
+		if declaredBytes > 0 {
 			if compressed == 0 {
-				return fmt.Errorf("%w: entry %q declares %d bytes with zero compressed size", ErrSizeMismatch, rel, declared)
+				return fmt.Errorf("%w: entry %q declares %d bytes with zero compressed size", ErrSizeMismatch, rel, declaredBytes)
 			}
 			ratio := float64(declared) / float64(compressed)
 			if ratio > cfg.maxRatio {
 				return fmt.Errorf("%w: entry %q ratio %.1f exceeds %.1f", ErrCompressionRatio, rel, ratio, cfg.maxRatio)
 			}
 		}
-		totalDeclared += int64(declared)
+		totalDeclared += declaredBytes
 
 		seen[lower] = true
 		fileSet[lower] = true
@@ -466,7 +477,7 @@ func extractEntries(files []*stdzip.File, tmpDir string, cfg *extractConfig, arc
 		if err := ensureDirPerm(tmpDir, filepath.Dir(full), 0o755); err != nil {
 			return fmt.Errorf("%w: create parent directory for %q: %w", ErrExtractFailed, rel, err)
 		}
-		written, err := writeEntry(f, full, int64(declared))
+		written, err := writeEntry(f, root, rel, declaredBytes)
 		if err != nil {
 			return fmt.Errorf("entry %q: %w", rel, err)
 		}
@@ -478,18 +489,19 @@ func extractEntries(files []*stdzip.File, tmpDir string, cfg *extractConfig, arc
 	return nil
 }
 
-// writeEntry 以 O_EXCL 新建目标文件并流式复制解压数据。
+// writeEntry 在 root 限定的临时目录内以 O_EXCL 新建目标文件并流式复制解压数据。
 //
 // LimitedReader 只放行 declared+1 字节：若实际数据更长，会在 declared+1 处被截停并
 // 由 n != declared 判定为 ErrSizeMismatch；若更短或解压/CRC 失败，同样以实际写入
 // 字节数与 copyErr 分类返回。任何情况下都先关闭解压流与目标文件再返回错误，
 // 以便调用方在 Windows 上也能删除临时目录。
-func writeEntry(f *stdzip.File, full string, declared int64) (int64, error) {
+func writeEntry(f *stdzip.File, root *os.Root, rel string, declared int64) (int64, error) {
 	rc, err := f.Open()
 	if err != nil {
 		return 0, fmt.Errorf("%w: open entry stream: %v", ErrExtractFailed, err)
 	}
-	dst, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	// 固定 0644 供同宿主读取静态资源（无组/其他写权限），不保留压缩包内声明的权限位。
+	dst, err := root.OpenFile(filepath.FromSlash(rel), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		closeErr := rc.Close()
 		cause := fmt.Errorf("%w: create file: %w", ErrExtractFailed, err)
