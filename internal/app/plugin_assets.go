@@ -64,6 +64,12 @@ func (a *App) discoverPluginAssets(s *reqState) *pluginAssetBundle {
 	}
 	seen := map[string]bool{}
 	slugs := make([]string, 0, 8)
+	// 以插件根目录为边界校验 slug 目录，避免拼接路径或插件目录符号链接逃逸。
+	pluginRoot, err := os.OpenRoot(a.cfg.PluginDir)
+	if err != nil {
+		return out
+	}
+	defer pluginRoot.Close()
 	for _, slug := range s.optJSONStrings("active_plugins") {
 		if seen[slug] {
 			continue
@@ -75,8 +81,7 @@ func (a *App) discoverPluginAssets(s *reqState) *pluginAssetBundle {
 		if _, builtin := a.builtinModules[slug]; builtin {
 			continue
 		}
-		dir := filepath.Join(a.cfg.PluginDir, slug)
-		info, err := os.Lstat(dir)
+		info, err := pluginRoot.Lstat(slug)
 		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
@@ -90,7 +95,7 @@ func (a *App) discoverPluginAssets(s *reqState) *pluginAssetBundle {
 			break
 		}
 		dir := filepath.Join(a.cfg.PluginDir, slug)
-		files := collectPluginAssetFiles(filepath.Join(dir, "assets"))
+		files := collectPluginAssetFiles(pluginRoot, filepath.Join(slug, "assets"))
 		if len(files) == 0 {
 			// 没有待注入资源时不做签名检查：未签名的普通 L2/L1 插件不会被误伤。
 			continue
@@ -131,20 +136,25 @@ func (a *App) pluginAssetURL(slug, rel string, modTime int64) string {
 }
 
 // collectPluginAssetFiles 遍历插件 assets 目录，只保留普通 .css/.js 文件。
-// 隐藏段/路径穿越/符号链接/特殊文件/超长路径/超限数量一律跳过，结果按相对路径字典序稳定排序。
-func collectPluginAssetFiles(root string) []pluginAssetFile {
-	info, err := os.Lstat(root)
+// base 是相对 root 的 assets 目录；隐藏段/路径穿越/符号链接/特殊文件/超长路径/超限数量一律跳过，
+// 结果按相对路径字典序稳定排序。
+func collectPluginAssetFiles(root *os.Root, base string) []pluginAssetFile {
+	info, err := root.Lstat(base)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil
 	}
 	files := []pluginAssetFile{}
-	var walk func(dir, relPrefix string, depth int)
-	walk = func(dir, relPrefix string, depth int) {
+	var walk func(dirRel, relPrefix string, depth int)
+	walk = func(dirRel, relPrefix string, depth int) {
 		if depth > pluginAssetMaxDepth || len(files) >= pluginAssetMaxPerPlugin {
 			return
 		}
-		entries, err := os.ReadDir(dir)
+		dirFile, err := root.Open(dirRel)
 		if err != nil {
+			return
+		}
+		entries, readErr := dirFile.ReadDir(-1)
+		if closeErr := dirFile.Close(); readErr != nil || closeErr != nil {
 			return
 		}
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
@@ -163,13 +173,13 @@ func collectPluginAssetFiles(root string) []pluginAssetFile {
 			if len(rel) > pluginAssetMaxPathLen {
 				continue
 			}
-			full := filepath.Join(dir, name)
-			st, err := os.Lstat(full)
+			childRel := filepath.Join(dirRel, name)
+			st, err := root.Lstat(childRel)
 			if err != nil || st.Mode()&os.ModeSymlink != 0 {
 				continue
 			}
 			if st.IsDir() {
-				walk(full, rel, depth+1)
+				walk(childRel, rel, depth+1)
 				continue
 			}
 			if !st.Mode().IsRegular() {
@@ -182,7 +192,7 @@ func collectPluginAssetFiles(root string) []pluginAssetFile {
 			files = append(files, pluginAssetFile{rel: rel, kind: strings.TrimPrefix(ext, "."), modTime: st.ModTime().Unix()})
 		}
 	}
-	walk(root, "", 0)
+	walk(base, "", 0)
 	sort.Slice(files, func(i, j int) bool { return files[i].rel < files[j].rel })
 	return files
 }

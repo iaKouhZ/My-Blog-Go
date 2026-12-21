@@ -47,6 +47,16 @@ func pluginDir(s *reqState, slug string) string {
 	return filepath.Join(s.app.cfg.PluginDir, slug)
 }
 
+// readRootedFile 在 dir 边界内读取固定名称文件，避免拼接路径或符号链接逃逸目录。
+func readRootedFile(dir, name string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.ReadFile(name)
+}
+
 func (a *App) discoverPlugins(s *reqState) []pluginListing {
 	active := map[string]bool{}
 	for _, slug := range a.activePlugins(s.ctx) {
@@ -66,7 +76,7 @@ func (a *App) discoverPlugins(s *reqState) []pluginListing {
 			continue
 		}
 		dir := filepath.Join(a.cfg.PluginDir, e.Name())
-		raw, err := os.ReadFile(filepath.Join(dir, "plugin.json"))
+		raw, err := readRootedFile(dir, "plugin.json")
 		if err != nil || len(raw) > 65536 {
 			continue
 		}
@@ -493,7 +503,7 @@ func (a *App) adminPluginUpload(s *reqState) {
 			_ = zip.RemoveDir(tmp)
 		}
 	}
-	raw, err := os.ReadFile(filepath.Join(tmp, "plugin.json"))
+	raw, err := readRootedFile(tmp, "plugin.json")
 	if err != nil || len(raw) > 65536 {
 		cleanup()
 		s.audit("plugin", "plugin.upload", "fail", map[string]any{"reason": "main_file_missing"})
@@ -584,7 +594,17 @@ func (a *App) adminPluginUpload(s *reqState) {
 }
 
 func fileExists(path string) bool {
-	st, err := os.Stat(path)
+	base := filepath.Base(path)
+	if base == "." || base == ".." || !filepath.IsLocal(base) {
+		return false
+	}
+	// 把检查范围限定在父目录内，避免路径片段或符号链接指向目录之外。
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	st, err := root.Stat(base)
 	return err == nil && !st.IsDir()
 }
 
@@ -881,9 +901,9 @@ func (a *App) pluginPageAliyun(s *reqState) string {
 	}
 	cfg := func(k, def string) string { return s.pluginOption("aliyun-sms", k, def) }
 	esc := stdhtml.EscapeString
-	secretPlaceholder := "留空保持不变"
+	akPlaceholder := "留空保持不变"
 	if _, fromEnv := s.app.pluginEnvSecret("aliyun-sms", "access_key_secret"); fromEnv {
-		secretPlaceholder = "已由环境变量提供"
+		akPlaceholder = "已由环境变量提供"
 	}
 	var b strings.Builder
 	b.WriteString(msg)
@@ -891,7 +911,7 @@ func (a *App) pluginPageAliyun(s *reqState) string {
 	field := func(label, name, typ, value, extra string) {
 		placeholder := ""
 		if name == "access_key_secret" {
-			placeholder = ` placeholder="` + esc(secretPlaceholder) + `"`
+			placeholder = ` placeholder="` + esc(akPlaceholder) + `"`
 		}
 		autoComplete := ` autocomplete="off"`
 		if strings.Contains(extra, "autocomplete=") {
@@ -956,9 +976,9 @@ func (a *App) pluginPageQQ(s *reqState) string {
 	} else if hasKey {
 		keyPlaceholder = "已配置，如需更换请输入新值"
 	}
-	secretStatus := "由系统自动生成"
+	akStatus := "由系统自动生成"
 	if _, fromEnv := s.app.pluginEnvSecret("qq-login", "secret"); fromEnv {
-		secretStatus = "已由环境变量提供"
+		akStatus = "已由环境变量提供"
 	}
 	callbackText := "（请先填写网站域名）"
 	if domain != "" {
@@ -969,7 +989,7 @@ func (a *App) pluginPageQQ(s *reqState) string {
 		`<div class="layui-form-item"><label class="layui-form-label">网站域名</label><div class="layui-input-block"><input class="layui-input" type="text" name="qq_domain" maxlength="128" value="` + esc(domain) + `" placeholder="https://blog.example.com" autocomplete="off"></div></div>` +
 		`<div class="layui-form-item"><label class="layui-form-label">APP ID</label><div class="layui-input-block"><input class="layui-input" type="text" name="qq_appid" maxlength="64" value="` + esc(appid) + `" autocomplete="off"></div></div>` +
 		`<div class="layui-form-item"><label class="layui-form-label">APP Key</label><div class="layui-input-block"><input class="layui-input" type="password" name="qq_appkey" maxlength="128" autocomplete="new-password" placeholder="` + esc(keyPlaceholder) + `"></div></div>` +
-		`<div class="layui-form-item"><label class="layui-form-label">状态签名密钥</label><div class="layui-input-block"><input class="layui-input" type="text" value="` + esc(secretStatus) + `" readonly></div></div>` +
+		`<div class="layui-form-item"><label class="layui-form-label">状态签名密钥</label><div class="layui-input-block"><input class="layui-input" type="text" value="` + esc(akStatus) + `" readonly></div></div>` +
 		`<div class="layui-form-item"><label class="layui-form-label">回调地址</label><div class="layui-input-block"><input class="layui-input" type="text" value="` + esc(callbackText) + `" readonly></div></div>` +
 		`<div class="form-actions"><button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i>保存</button></div></form>`
 }

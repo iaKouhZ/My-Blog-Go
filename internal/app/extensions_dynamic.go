@@ -73,13 +73,21 @@ func (h *luaHost) Log(ctx context.Context, entry lua.LogEntry) error {
 
 func (h *luaHost) T(ctx context.Context, slug, key string, args ...string) (string, error) {
 	_ = ctx
+	if !pluginSlugPattern.MatchString(slug) {
+		return key, nil
+	}
 	locale := "zh_CN"
 	if raw, err := h.app.GetOption(context.Background(), "admin_locale", "zh_CN"); err == nil && (raw == "en_US" || raw == "zh_CN") {
 		locale = raw
 	}
+	// 以插件目录为受限根读取语言包，路径片段或符号链接都无法逃出该插件目录。
+	root, err := os.OpenRoot(filepath.Join(h.app.cfg.PluginDir, slug))
+	if err != nil {
+		return key, nil
+	}
+	defer root.Close()
 	load := func(code string) map[string]string {
-		path := filepath.Join(h.app.cfg.PluginDir, slug, "langs", code+".json")
-		raw, err := os.ReadFile(path)
+		raw, err := root.ReadFile(filepath.Join("langs", code+".json"))
 		if err != nil || len(raw) > 1<<20 {
 			return map[string]string{}
 		}
@@ -196,12 +204,16 @@ func (l luaHookInvoker) Invoke(ctx context.Context, hook string, input any) (any
 // pluginManifestSlugMismatch 在加载运行时前确认 plugin.json 声明的 slug 与安装目录名一致。
 // 清单解析失败交由专用加载器返回精确错误，这里只拦截已经解析出的身份错配。
 func pluginManifestSlugMismatch(slug, dir string) bool {
-	path := filepath.Join(dir, "plugin.json")
-	info, err := os.Lstat(path)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	info, err := root.Lstat("plugin.json")
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 65536 {
 		return false
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := root.ReadFile("plugin.json")
 	if err != nil {
 		return false
 	}
@@ -219,8 +231,12 @@ func (a *App) loadRuntimePlugin(ctx context.Context, slug string) error {
 		return errors.New("invalid plugin slug")
 	}
 	dir := filepath.Join(a.cfg.PluginDir, slug)
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+	dirRoot, err := os.OpenRoot(dir)
+	if err != nil {
 		return errors.New("plugin directory not found")
+	}
+	if err := dirRoot.Close(); err != nil {
+		return errors.New("plugin directory unavailable")
 	}
 	if pluginManifestSlugMismatch(slug, dir) {
 		if a.db != nil {
