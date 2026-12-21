@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"sort"
 	"strings"
 	"time"
 )
@@ -317,25 +316,28 @@ func (s *reqState) redirect(location string) {
 			if ok {
 				out := queryBase
 				if rawQuery != "" {
-					if q, qerr := url.ParseQuery(rawQuery); qerr == nil {
-						keys := make([]string, 0, len(q))
-						for k := range q {
-							keys = append(keys, k)
+					emitted := false
+					for _, pair := range strings.Split(rawQuery, "&") {
+						if pair == "" {
+							continue
 						}
-						sort.Strings(keys)
-						out += "?"
-						first := true
-						for _, k := range keys {
-							for _, v := range q[k] {
-								if !first {
-									out += "&"
-								}
-								first = false
-								out += url.QueryEscape(k) + "=" + url.QueryEscape(v)
-							}
+						rawKey, rawVal := pair, ""
+						if eq := strings.IndexByte(pair, '='); eq >= 0 {
+							rawKey, rawVal = pair[:eq], pair[eq+1:]
 						}
-					} else {
-						ok = false
+						key, kerr := url.QueryUnescape(rawKey)
+						val, verr := url.QueryUnescape(rawVal)
+						if kerr != nil || verr != nil {
+							ok = false
+							break
+						}
+						if emitted {
+							out += "&"
+						} else {
+							out += "?"
+						}
+						out += url.QueryEscape(key) + "=" + url.QueryEscape(val)
+						emitted = true
 					}
 				}
 				if ok {
