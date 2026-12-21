@@ -155,12 +155,19 @@ func (a *App) orphanSlugs(s *reqState) []string {
 			candidates[rest[:idx]] = true
 		}
 	}
-	wasmRows, err := a.db.Query("options").Where("option_key", "LIKE", `wasm\_grants\_%`).Select(s.ctx, "option_key")
+	wasmRows, err := a.db.Query("options").Where("option_key", "LIKE", `wasm\_grants\_%`).Select(s.ctx, "option_key", "option_value")
 	if err != nil {
 		a.logError("orphan wasm grant scan failed", err)
 	}
 	for _, r := range wasmRows {
 		slug := strings.TrimPrefix(r.Str("option_key"), "wasm_grants_")
+		if !pluginSlugPattern.MatchString(slug) {
+			// 长 slug 的键是哈希，需从授权记录还原，避免漏掉仅有授权记录的孤儿插件。
+			var record wasmGrantRecord
+			if json.Unmarshal([]byte(r.Str("option_value")), &record) == nil {
+				slug = record.Slug
+			}
+		}
 		if pluginSlugPattern.MatchString(slug) {
 			candidates[slug] = true
 		}
@@ -814,8 +821,7 @@ func (a *App) pluginPageSMTP(s *reqState) string {
 		}
 		b.WriteString(`<option value="` + en.k + `"` + sel + `>` + stdhtml.EscapeString(en.n) + `</option>`)
 	}
-	b.WriteString(`</select></div></div>`)
-	b.WriteString(`<div class="layui-form-item"><label class="layui-form-label">` + stdhtml.EscapeString(pluginSmtpT(s, "label_account")) + `</label><div class="layui-input-block"><input class="layui-input" type="email" name="username" value="` + stdhtml.EscapeString(cfg("username", "")) + `" autocomplete="off"></div></div>`)
+	b.WriteString(`</select></div></div><div class="layui-form-item"><label class="layui-form-label">` + stdhtml.EscapeString(pluginSmtpT(s, "label_account")) + `</label><div class="layui-input-block"><input class="layui-input" type="email" name="username" value="` + stdhtml.EscapeString(cfg("username", "")) + `" autocomplete="off"></div></div>`)
 	passwordPlaceholder := pluginSmtpT(s, "keep_placeholder")
 	if _, fromEnv := s.app.pluginEnvSecret("smtp-mailer", "password"); fromEnv {
 		passwordPlaceholder = pluginSmtpT(s, "env_provided")
