@@ -87,7 +87,8 @@
 
 - `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o myblog ./cmd/myblog` 生成静态单二进制；`-version` 应输出 `myblog 2.0.0`。`.env` 解析由 `internal/config/dotenv.go` 用 Go 标准库实现，不引入 dotenv 第三方依赖；后台 UI 仅使用仓库本地 `assets/vendor/layui`、`assets/vendor/vditor` 及主题 CSS/JS，不新增 Go 依赖或 CDN。
 - SDK 示例是可选构建链：`sdk/assemblyscript` 用锁定 `assemblyscript 0.28.21`（`npm ci && npm run build`，Node 仅构建期需要）；`sdk/rust` 用 Rust stable + `wasm32-unknown-unknown`（无外部 crate，`build.ps1` 用 `--locked`）；`sdk/tinygo` 用 TinyGo 0.45+ bare `wasm-unknown` reactor（v0.45.0 工具链注意事项见 `sdk/tinygo/README.md`）。三者运行时均无 WASI 导入；服务运行不依赖 Node/Rust/TinyGo。
-- 本机测试以 Windows amd64、Go 1.27.5、真实 MySQL 5.7.38（独立临时实例）运行；`go.mod` 声明 `go 1.22`，依赖锁定为与 Go 1.22 兼容的版本（mysql v1.9.3、x/crypto v0.31.0、goldmark v1.7.8、bluemonday v1.0.27、gopher-lua v1.1.1、wazero v1.8.2）。目标要求 MySQL ≥5.7.44，本机未能取得该确切补丁版，使用同系列 5.7.38 验证 SQL/事务/命名锁/生成列；生产请用 5.7.44+ 或 8.0 的 InnoDB。
+- 历史本机测试以 Windows amd64、Go 1.27.5、真实 MySQL 5.7.38（独立临时实例）运行；当时 `go.mod` 声明 `go 1.22`，依赖锁定为与 Go 1.22 兼容的版本。目标要求 MySQL ≥5.7.44，本机未能取得该确切补丁版，使用同系列 5.7.38 验证 SQL/事务/命名锁/生成列；生产请用 5.7.44+ 或 8.0 的 InnoDB。
+- 2026-12-21 当前工具链升级为 Go 1.27.5（`go.mod` 声明 `go 1.27.0`、`toolchain go1.27.5`），依赖升级为 mysql v1.9.3、x/crypto v0.61.0、x/net v0.65.0、goldmark v1.8.8、bluemonday v1.0.27、gopher-lua v1.1.1、wazero v1.8.2；Linux amd64 下 `gofmt`、`go vet`、全量 `go test -race`、Linux/Windows 静态构建均通过，`govulncheck v1.11.0` 可到达漏洞为 0。新版 `gosec v2.30.0` 仍报告存量代码检查项，需另行治理；纳入工作流后应保持阻断门禁。
 - `go test -race ./...` 本机使用仓库外便携 GCC（仅命令内 `CC/PATH/CGO_ENABLED=1`，未修改系统或仓库）；CI 用 Ubuntu 默认 C 工具链。
 
 ## 7. 自动打包与发布工作流
