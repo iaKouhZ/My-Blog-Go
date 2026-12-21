@@ -51,6 +51,11 @@ func keygen(args []string) {
 	if err := os.MkdirAll(*outDir, 0o700); err != nil {
 		fail(err)
 	}
+	root, err := os.OpenRoot(*outDir)
+	if err != nil {
+		fail(err)
+	}
+	defer root.Close()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		fail(err)
@@ -65,28 +70,30 @@ func keygen(args []string) {
 	}
 	pubPEM := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER})
 	privPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: privDER})
-	privPath := filepath.Join(*outDir, *prefix+".private.pem")
-	pubPath := filepath.Join(*outDir, *prefix+".pub.pem")
-	if err := writeExclusive(privPath, privPEM, 0o600); err != nil {
+	privName := *prefix + ".private.pem"
+	pubName := *prefix + ".pub.pem"
+	privPath := filepath.Join(*outDir, privName)
+	pubPath := filepath.Join(*outDir, pubName)
+	if err := writeExclusive(root, privName, privPEM, 0o600); err != nil {
 		fail(err)
 	}
-	if err := writeExclusive(pubPath, pubPEM, 0o644); err != nil {
-		_ = os.Remove(privPath)
+	if err := writeExclusive(root, pubName, pubPEM, 0o644); err != nil {
+		_ = root.Remove(privName)
 		fail(err)
 	}
 	sum := sha256.Sum256(pub)
 	fmt.Printf("generated key_id=%s\npublic=%s\nprivate=%s\n", hex.EncodeToString(sum[:]), pubPath, privPath)
 }
 
-func writeExclusive(path string, data []byte, perm os.FileMode) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
+func writeExclusive(root *os.Root, name string, data []byte, perm os.FileMode) error {
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
 	if err != nil {
 		return err
 	}
 	_, werr := f.Write(data)
 	cerr := f.Close()
 	if werr != nil {
-		_ = os.Remove(path)
+		_ = root.Remove(name)
 		return werr
 	}
 	if cerr != nil {

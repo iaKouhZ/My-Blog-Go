@@ -51,7 +51,7 @@ jobs:
         run: ./myblog -version
 
   dependency-scan:
-    # govulncheck 保持阻断门禁；gosec 的 172 项存量告警治理期间暂时停用，恢复后仍应作为阻断门禁。
+    # govulncheck 与 gosec 均为阻断门禁。
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,8 +62,7 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           "$(go env GOPATH)/bin/govulncheck" ./...
-      # 恢复 gosec 时取消以下四行注释：
-      # - name: gosec
-      #   run: |
-      #     go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
-      #     "$(go env GOPATH)/bin/gosec" -quiet ./...
+      - name: gosec
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          "$(go env GOPATH)/bin/gosec" -quiet ./...
