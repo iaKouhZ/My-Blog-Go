@@ -75,8 +75,8 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 			loc = time.FixedZone("CST", 8*3600)
 		}
 	}
+	// 站点时区仅属于当前 App；修改 time.Local 会与并发 HTTP、数据库时间读取产生数据竞争。
 	a.loc = loc
-	time.Local = loc
 	if cfg.SessionStore == "memory" {
 		a.sessions = newMemorySessionStore()
 	} else {
