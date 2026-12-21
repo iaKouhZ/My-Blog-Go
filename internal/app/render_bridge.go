@@ -49,7 +49,14 @@ func (s *reqState) renderMarkdown(source string) string {
 			}
 			if rendererName != "" {
 				path := filepath.Join(pack.Dir, "renderer.wasm")
-				raw, readErr := os.ReadFile(path)
+				var raw []byte
+				var readErr error
+				if themeRoot, rootErr := os.OpenRoot(pack.Dir); rootErr == nil {
+					raw, readErr = themeRoot.ReadFile("renderer.wasm")
+					_ = themeRoot.Close()
+				} else {
+					readErr = rootErr
+				}
 				sum := sha256.Sum256(raw)
 				digest := hex.EncodeToString(sum[:])
 				sigState := s.app.inspectPackageSignature("theme", pack.Slug, pack.Dir, s.opt("require_signed_packages", "1") == "1")

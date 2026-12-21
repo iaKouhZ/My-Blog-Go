@@ -156,12 +156,16 @@ func (a *App) adminThemeActivate(s *reqState) {
 		}
 		// 主题启用同时确认当时渲染器二进制摘要；文件被替换后必须重新确认才会生效。
 		if themeType != "admin" {
-			rendererPath := filepath.Join(a.cfg.ThemeDir, dir, "renderer.wasm")
+			themeDirPath := filepath.Join(a.cfg.ThemeDir, dir)
 			approvalKey := "theme_renderer_approval_" + dir
-			if fileExists(rendererPath) {
-				if raw, err := os.ReadFile(rendererPath); err == nil && len(raw) > 0 && len(raw) <= 8<<20 {
-					sum := sha256.Sum256(raw)
-					_ = s.setOption(approvalKey, hex.EncodeToString(sum[:]))
+			if fileExists(filepath.Join(themeDirPath, "renderer.wasm")) {
+				if root, err := os.OpenRoot(themeDirPath); err == nil {
+					raw, readErr := root.ReadFile("renderer.wasm")
+					_ = root.Close()
+					if readErr == nil && len(raw) > 0 && len(raw) <= 8<<20 {
+						sum := sha256.Sum256(raw)
+						_ = s.setOption(approvalKey, hex.EncodeToString(sum[:]))
+					}
 				}
 			} else {
 				_ = s.setOption(approvalKey, "")
@@ -204,7 +208,14 @@ func (a *App) adminThemeDelete(s *reqState) {
 		return
 	}
 	path := filepath.Join(a.cfg.ThemeDir, dir)
-	if st, err := os.Stat(path); err == nil && st.IsDir() {
+	isDir := false
+	if root, err := os.OpenRoot(a.cfg.ThemeDir); err == nil {
+		if st, err := root.Stat(dir); err == nil && st.IsDir() {
+			isDir = true
+		}
+		_ = root.Close()
+	}
+	if isDir {
 		if err := zip.RemoveDir(path); err != nil {
 			a.logError("delete theme failed", err)
 			s.flashSet("error", s.adminT("admin.theme.dir_missing"))
@@ -220,7 +231,12 @@ func (a *App) adminThemeDelete(s *reqState) {
 }
 
 func loadThemeSchema(dir string) []themeSettingField {
-	raw, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	raw, err := root.ReadFile("settings.json")
 	if err != nil || len(raw) > 65536 {
 		return nil
 	}
@@ -454,8 +470,11 @@ func (a *App) adminThemeUpload(s *reqState) {
 	}
 	dest := filepath.Join(a.cfg.ThemeDir, target)
 	isUpdate := false
-	if st, err := os.Stat(dest); err == nil && st.IsDir() {
-		isUpdate = true
+	if root, err := os.OpenRoot(a.cfg.ThemeDir); err == nil {
+		if st, err := root.Stat(target); err == nil && st.IsDir() {
+			isUpdate = true
+		}
+		_ = root.Close()
 	}
 	action := "theme.upload"
 	if isUpdate {
