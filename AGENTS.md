@@ -6,14 +6,14 @@
 
 ## 1. 运行时与依赖
 
-1. Go 1.22+，`CGO_ENABLED=0` 静态编译单二进制；标准库优先，禁止引入全栈 Web 框架（Gin/Echo 等）与 ORM。
+1. Go 1.27.5+，`CGO_ENABLED=0` 静态编译单二进制；标准库优先，禁止引入全栈 Web 框架（Gin/Echo 等）与 ORM。
 2. MySQL 5.7.44+，只用 `database/sql` + `go-sql-driver/mysql`；一律预处理绑定，禁止拼接 SQL；SQL 兼容 5.7（禁窗口函数、CTE）；表名统一经封装加前缀，禁止硬编码。
 3. 第三方 Go 依赖仅限白名单：`go-sql-driver/mysql`、`x/crypto`、`goldmark`、`bluemonday`、`gopher-lua`、`wazero`。新增依赖必须先说明理由并获确认。
 4. 前端 JS/CSS/字体一律本地化（`assets/vendor/` 并登记版本来源），禁止运行时 CDN。唯一例外是外链图片，且必须走 §3.11 的白名单与 CSP 机制。
 
 ## 2. 架构约束
 
-1. **单一入口**：`cmd/myblog`；路由全部显式注册；站内链接统一经 URL 生成器输出，伪静态（`/post/1.html`）与兼容模式切换不得破坏链接。
+1. **单一入口**：`cmd/myblog`；路由全部显式注册，站内链接统一经 URL 生成器输出，伪静态（`/post/1.html`）与兼容模式切换不得破坏链接。
 2. **配置**：一律走环境变量；安全项（锁定、会话超时、日志留存等）存 `options` 表；禁止在代码中硬编码密钥、密码、AccessKey。
 3. **目录职责**：内核只放 `internal/`；主题放主题目录；插件包放 `plugins/`；上传文件只放 `uploads/`（只读静态输出，无执行概念）。
 4. **渲染边界（核心）**：
