@@ -69,12 +69,16 @@ func (a *App) readWasmManifest(slug string) (wasm.Manifest, string, error) {
 	if !pluginSlugPattern.MatchString(slug) {
 		return wasm.Manifest{}, "", errors.New("invalid slug")
 	}
-	path := filepath.Join(a.cfg.PluginDir, slug, "plugin.json")
-	info, err := os.Lstat(path)
+	root, err := os.OpenRoot(filepath.Join(a.cfg.PluginDir, slug))
+	if err != nil {
+		return wasm.Manifest{}, "", errors.New("manifest missing")
+	}
+	defer root.Close()
+	info, err := root.Lstat("plugin.json")
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 65536 {
 		return wasm.Manifest{}, "", errors.New("manifest missing")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := root.ReadFile("plugin.json")
 	if err != nil {
 		return wasm.Manifest{}, "", err
 	}

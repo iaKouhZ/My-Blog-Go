@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"myblog/internal/signature"
@@ -41,8 +40,12 @@ func signatureReason(err error) string {
 // inspectPackageSignature 总是尝试验签；required 只影响调用方是否接受无签名/无效签名。
 func (a *App) inspectPackageSignature(kind, slug, root string, required bool) packageSignatureState {
 	state := packageSignatureState{Required: required}
-	if info, err := os.Lstat(filepath.Join(root, signature.EnvelopeName)); err == nil && info.Mode().IsRegular() {
-		state.Present = true
+	// 仅在包根目录边界内探测签名信封，避免符号链接或路径片段指向其它位置。
+	if pkgRoot, err := os.OpenRoot(root); err == nil {
+		defer pkgRoot.Close()
+		if info, err := pkgRoot.Lstat(signature.EnvelopeName); err == nil && info.Mode().IsRegular() {
+			state.Present = true
+		}
 	}
 	if a == nil || a.signatures == nil || len(a.signatures.KeyIDs()) == 0 {
 		state.Reason = "trust_store_missing"

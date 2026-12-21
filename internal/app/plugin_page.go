@@ -70,6 +70,6 @@ func (a *App) renderPluginPage(s *reqState, slug, fallbackTitle string) {
 	ctx := s.baseContext("plugin_page", title)
 	ctx["pluginSlug"] = slug
 	ctx["pluginTitle"] = title
-	ctx["pluginHtml"] = template.HTML(htmlOut)
+	ctx["pluginHtml"] = template.HTML(htmlOut) // #nosec G203 -- htmlOut 已通过 sanitizeDynamicHTML 统一消毒出口（白名单+外链图片策略）
 	s.renderPage("plugin_page", ctx)
 }
