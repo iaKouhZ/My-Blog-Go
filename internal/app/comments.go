@@ -145,8 +145,8 @@ func (a *App) handleCommentSave(s *reqState) {
 	if !s.requireCap("comment") || !s.checkCommentQuota() {
 		return
 	}
-	postID := uint64(s.inputInt("post_id", 0, fromPost))
-	parentID := uint64(s.inputInt("parent_id", 0, fromPost))
+	postID := s.inputUint64("post_id", fromPost)
+	parentID := s.inputUint64("parent_id", fromPost)
 	content := s.inputText("content", "", 2000, fromPost)
 	back := a.urlFor(s, "home", nil)
 	candidate := s.inputText("redirect", "", 255, fromPost)
@@ -226,7 +226,7 @@ func (a *App) handleCommentSave(s *reqState) {
 	} else {
 		s.flashSet("success", s.themeT("theme.front.comment_success", nil, "评论发表成功"))
 	}
-	c := &Comment{ID: uint64(id), PostID: postID, UserID: user.ID, ParentID: parentID, Content: stringValue(data["content"]), Status: status, CreatedAt: now}
+	c := &Comment{ID: int64ToUint64(id), PostID: postID, UserID: user.ID, ParentID: parentID, Content: stringValue(data["content"]), Status: status, CreatedAt: now}
 	s.redirect(s.commentPostURL(c, "#comment-"+fmtUint(c.ID)))
 }
 
@@ -245,7 +245,7 @@ func (a *App) handleCommentUpdate(s *reqState) {
 	if !s.requireCap("edit_own_comments") || !s.checkCommentQuota() {
 		return
 	}
-	commentID := uint64(s.inputInt("comment_id", 0, fromPost))
+	commentID := s.inputUint64("comment_id", fromPost)
 	content := s.inputText("content", "", 2000, fromPost)
 	row, err := a.db.Query("comments").Where("id", "=", commentID).First(s.ctx)
 	if err != nil {
@@ -326,7 +326,7 @@ func (a *App) handleCommentDelete(s *reqState) {
 	if !s.requireCap("delete_own_comments") || !s.checkCommentQuota() {
 		return
 	}
-	commentID := uint64(s.inputInt("comment_id", 0, fromPost))
+	commentID := s.inputUint64("comment_id", fromPost)
 	row, err := a.db.Query("comments").Where("id", "=", commentID).First(s.ctx)
 	if err != nil {
 		a.logError("comment lookup failed", err)

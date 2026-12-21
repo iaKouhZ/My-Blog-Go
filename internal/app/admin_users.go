@@ -77,7 +77,7 @@ func (a *App) adminUserEdit(s *reqState) {
 	if !s.requireCap("manage_users") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromGet))
+	id := s.inputUint64("id", fromGet)
 	var user *User
 	if id > 0 {
 		row, err := a.db.Query("users").Where("id", "=", id).First(s.ctx)
@@ -153,7 +153,7 @@ func (a *App) adminUserSave(s *reqState) {
 	if !s.requireCap("manage_users") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	nickname := s.inputText("nickname", "", 64, fromPost)
 	email := s.inputEmail("email", "", fromPost)
 	phone := s.inputPhone("phone", "", fromPost)
@@ -385,7 +385,7 @@ func (a *App) adminUserUnlock(s *reqState) {
 	if !s.requireCap("manage_users") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		if _, err := a.db.Query("users").Where("id", "=", id).Update(s.ctx, map[string]any{"locked_until": nil, "login_fail": 0}); err != nil {
 			a.logError("unlock user failed", err)
@@ -399,7 +399,7 @@ func (a *App) adminUserUnlock(s *reqState) {
 }
 
 func (a *App) adminTargetUser(s *reqState) *User {
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id == 0 {
 		return nil
 	}
@@ -458,7 +458,7 @@ func (a *App) adminUserUnban(s *reqState) {
 	if !s.requireCap("manage_users") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		if _, err := a.db.Query("users").Where("id", "=", id).Update(s.ctx, map[string]any{"is_banned": 0}); err != nil {
 			a.logError("unban user failed", err)
@@ -518,7 +518,7 @@ func (a *App) adminUserRestore(s *reqState) {
 	if !s.requireCap("manage_users") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		if _, err := a.db.Query("users").Where("id", "=", id).Update(s.ctx, map[string]any{"is_deleted": 0}); err != nil {
 			a.logError("restore user failed", err)

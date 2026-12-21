@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -23,6 +24,9 @@ func intParam(params map[string]any, key string) int {
 	case int64:
 		return int(v)
 	case uint64:
+		if v > math.MaxInt {
+			return 0
+		}
 		return int(v)
 	case uint:
 		return int(v)
@@ -35,6 +39,15 @@ func intParam(params map[string]any, key string) int {
 		n, _ := strconv.Atoi(fmt.Sprint(v))
 		return n
 	}
+}
+
+// inputUint64 读取表单/查询中的非负整数 ID；负数与非法值统一归零，避免有符号向无符号环绕。
+func (s *reqState) inputUint64(key string, scope inputScope) uint64 {
+	v := s.inputInt(key, 0, scope)
+	if v <= 0 {
+		return 0
+	}
+	return uint64(v)
 }
 
 func stringParam(params map[string]any, key string) string {
@@ -162,11 +175,26 @@ func (a *App) adminBaseURL() string {
 	return a.basePath() + "/admin"
 }
 
+// safeChildPath 把相对路径收敛到 root 之下，拒绝绝对路径与 .. 越界。
+func safeChildPath(root, rel string) (string, bool) {
+	if rel == "" || filepath.IsAbs(rel) {
+		return "", false
+	}
+	full := filepath.Join(root, rel)
+	within, err := filepath.Rel(root, full)
+	if err != nil || within == "." || within == ".." || strings.HasPrefix(within, ".."+string(filepath.Separator)) || filepath.IsAbs(within) {
+		return "", false
+	}
+	return full, true
+}
+
 func (a *App) assetURL(path string) string {
 	path = strings.TrimLeft(path, "/")
 	out := a.basePath() + "/assets/" + path
-	if info, err := os.Stat(filepath.Join(a.cfg.AssetDir, filepath.FromSlash(path))); err == nil && !info.IsDir() {
-		out += "?v=" + strconv.FormatInt(info.ModTime().Unix(), 10)
+	if full, ok := safeChildPath(a.cfg.AssetDir, filepath.FromSlash(path)); ok {
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			out += "?v=" + strconv.FormatInt(info.ModTime().Unix(), 10)
+		}
 	}
 	return out
 }
@@ -174,8 +202,14 @@ func (a *App) assetURL(path string) string {
 func (a *App) themeAssetURL(s *reqState, theme, path string) string {
 	path = strings.TrimLeft(path, "/")
 	out := a.basePath() + "/themes/" + theme + "/assets/" + path
-	if info, err := os.Stat(filepath.Join(a.cfg.ThemeDir, theme, "assets", filepath.FromSlash(path))); err == nil && !info.IsDir() {
-		out += "?v=" + strconv.FormatInt(info.ModTime().Unix(), 10)
+	if theme == "" || theme == "." || theme == ".." || filepath.Base(theme) != theme {
+		return out
+	}
+	base := filepath.Join(a.cfg.ThemeDir, theme, "assets")
+	if full, ok := safeChildPath(base, filepath.FromSlash(path)); ok {
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			out += "?v=" + strconv.FormatInt(info.ModTime().Unix(), 10)
+		}
 	}
 	return out
 }

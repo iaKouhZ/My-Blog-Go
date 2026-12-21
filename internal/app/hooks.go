@@ -111,8 +111,14 @@ func argUint64(v any) uint64 {
 	case uint64:
 		return x
 	case int:
+		if x < 0 {
+			return 0
+		}
 		return uint64(x)
 	case int64:
+		if x < 0 {
+			return 0
+		}
 		return uint64(x)
 	case uint:
 		return uint64(x)

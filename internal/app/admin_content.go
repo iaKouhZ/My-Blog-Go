@@ -100,7 +100,7 @@ func (a *App) adminPostTop(s *reqState) {
 	if !s.requireCap("moderate_posts") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	status := s.inputEnum("status", []string{"all", "published", "pending", "draft", "trash"}, "all", fromPost)
 	typ := s.inputEnum("type", []string{"all", "post", "page"}, "all", fromPost)
 	back := "post/list"
@@ -156,7 +156,7 @@ func (a *App) adminPostEdit(s *reqState) {
 	if !s.requireCap("edit_posts") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromGet))
+	id := s.inputUint64("id", fromGet)
 	var post *Post
 	if id > 0 {
 		row, err := a.db.Query("posts").Where("id", "=", id).First(s.ctx)
@@ -198,10 +198,10 @@ func (a *App) adminPostSave(s *reqState) {
 	if !s.requireCap("edit_posts") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	title := s.inputText("title", "", 255, fromPost)
 	slug := s.inputSlug("slug", "", fromPost)
-	categoryID := uint64(s.inputInt("category_id", 0, fromPost))
+	categoryID := s.inputUint64("category_id", fromPost)
 	content, hasContent := s.postRaw("content", maxRequestBodyBytes)
 	content = strings.ReplaceAll(strings.ReplaceAll(content, "\r\n", "\n"), "\r", "\n")
 	content = strings.TrimPrefix(content, "\uFEFF")
@@ -479,7 +479,7 @@ func (a *App) savePost(s *reqState, postID uint64, data map[string]any, showInNa
 				if err != nil {
 					return err
 				}
-				postID = uint64(id)
+				postID = int64ToUint64(id)
 			} else {
 				if _, err := tx.Query("posts").Where("id", "=", postID).Update(s.ctx, data); err != nil {
 					return err
@@ -597,7 +597,7 @@ func (a *App) adminPostDelete(s *reqState) {
 	if !s.requireCap("delete_posts") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		if _, err := a.db.Query("posts").Where("id", "=", id).Update(s.ctx, map[string]any{"status": "trash"}); err != nil {
 			a.logError("post trash failed", err)
@@ -614,7 +614,7 @@ func (a *App) adminPostRestore(s *reqState) {
 	if !s.requireCap("delete_posts") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		affected, err := a.db.Query("posts").Where("id", "=", id).Where("status", "=", "trash").Update(s.ctx, map[string]any{"status": "draft"})
 		if err != nil {
@@ -634,7 +634,7 @@ func (a *App) adminPostDestroy(s *reqState) {
 	if !s.requireCap("delete_posts") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		deleted, err := a.destroyPost(s, id)
 		if err != nil {
@@ -724,7 +724,7 @@ func (a *App) adminPostAudit(s *reqState) {
 	if !s.requireCap("moderate_posts") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	decision := s.inputEnum("decision", []string{"approve", "reject"}, "", fromPost)
 	row, err := a.db.Query("posts").Where("id", "=", id).Where("status", "=", "pending").First(s.ctx, "id")
 	if err != nil {
@@ -858,7 +858,7 @@ func (a *App) adminCommentList(s *reqState) {
 			a.logError("admin comment posts lookup failed", err)
 		}
 		for _, r := range prs {
-			postMap[uint64(r.Int64("id"))] = postFromRow(r)
+			postMap[rowUint64(r, "id")] = postFromRow(r)
 		}
 	}
 	for _, c := range comments {
@@ -878,7 +878,7 @@ func (a *App) adminCommentAudit(s *reqState) {
 	if !s.requireCap("moderate_comments") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	decision := s.inputEnum("decision", []string{"approve", "reject"}, "", fromPost)
 	if id > 0 && decision != "" {
 		next := "trash"
@@ -904,7 +904,7 @@ func (a *App) adminCommentDelete(s *reqState) {
 	if !s.requireCap("manage_comments") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		if _, err := a.db.Query("comments").Where("id", "=", id).Update(s.ctx, map[string]any{"status": "trash"}); err != nil {
 			a.logError("admin comment trash failed", err)
@@ -921,7 +921,7 @@ func (a *App) adminCommentRestore(s *reqState) {
 	if !s.requireCap("manage_comments") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		next := "published"
 		if s.opt("comment_audit", "0") == "1" {
@@ -956,7 +956,7 @@ func (a *App) adminCategoryList(s *reqState) {
 	for _, c := range cats {
 		c.Count = int(counts[fmt.Sprint(c.ID)])
 	}
-	editID := uint64(s.inputInt("id", 0, fromGet))
+	editID := s.inputUint64("id", fromGet)
 	editForm := map[string]any{"id": uint64(0), "name": "", "slug": "", "description": "", "sort": 0}
 	for _, c := range cats {
 		if editID > 0 && c.ID == editID {
@@ -970,7 +970,7 @@ func (a *App) adminCategorySave(s *reqState) {
 	if !s.requireCap("manage_categories") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	name := s.inputText("name", "", 64, fromPost)
 	slug := s.inputSlug("slug", "", fromPost)
 	desc := s.inputText("description", "", 255, fromPost)
@@ -1019,7 +1019,7 @@ func (a *App) adminCategoryDelete(s *reqState) {
 	if !s.requireCap("manage_categories") {
 		return
 	}
-	id := uint64(s.inputInt("id", 0, fromPost))
+	id := s.inputUint64("id", fromPost)
 	if id > 0 {
 		used, err := a.db.Query("posts").Where("category_id", "=", id).Count(s.ctx)
 		if err != nil {
