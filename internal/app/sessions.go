@@ -253,7 +253,7 @@ func equalFoldTrim(s, target string) bool {
 }
 
 func sessionCookieFor(r *http.Request, opts map[string]string, id string) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ // #nosec G124 -- Secure 依 isHTTPS 判定，HttpOnly 与 SameSite=Lax 已显式设置
 		Name:     sessionCookie,
 		Value:    id,
 		Path:     "/",
@@ -264,7 +264,7 @@ func sessionCookieFor(r *http.Request, opts map[string]string, id string) *http.
 }
 
 func clearSessionCookie(w http.ResponseWriter, r *http.Request, opts map[string]string) {
-	c := sessionCookieFor(r, opts, "")
+	c := sessionCookieFor(r, opts, "") // #nosec G124 -- 复用会话 Cookie 的 Secure/HttpOnly/SameSite 配置
 	c.MaxAge = -1
 	c.Expires = time.Unix(1, 0)
 	http.SetCookie(w, c)

@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"regexp"
@@ -15,9 +15,15 @@ var throttleBucketPattern = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
 
 type throttleKey string
 
-func md5Hex(v string) string {
-	sum := md5.Sum([]byte(v))
+// keyDigestHex 对限流/验证码存储键做归一化摘要，不用于口令或签名等安全认证。
+func keyDigestHex(v string) string {
+	sum := sha256.Sum256([]byte(v))
 	return hex.EncodeToString(sum[:])
+}
+
+// md5Hex 保留旧函数名兼容尚未迁移的调用方；摘要算法已统一为 SHA-256。
+func md5Hex(v string) string {
+	return keyDigestHex(v)
 }
 
 // rateAllowIP 按客户端 IP 与业务桶裁决一分钟窗口；取锁失败一律拒绝。
@@ -25,7 +31,7 @@ func (a *App) rateAllowIP(ctx context.Context, bucket string, ip string, maxPerM
 	if !throttleBucketPattern.MatchString(bucket) {
 		return false
 	}
-	key := throttleKey(bucket + "_" + md5Hex(clientIPKey(ip)))
+	key := throttleKey(bucket + "_" + keyDigestHex(clientIPKey(ip)))
 	return a.takeThrottle(ctx, key, maxPerMinute, 60, true)
 }
 
@@ -34,12 +40,12 @@ func (a *App) rateAllowFor(ctx context.Context, bucket, identity string, max, wi
 	if !throttleBucketPattern.MatchString(bucket) || identity == "" || windowSeconds < 1 || windowSeconds > 86400 {
 		return false
 	}
-	raw := "subject_" + md5Hex(bucket+"|"+strconv.Itoa(windowSeconds)+"|"+identity)
+	raw := "subject_" + keyDigestHex(bucket+"|"+strconv.Itoa(windowSeconds)+"|"+identity)
 	return a.takeThrottle(ctx, throttleKey(raw), max, windowSeconds, false)
 }
 
 func (a *App) takeThrottle(ctx context.Context, key throttleKey, max, windowSeconds int, legacy bool) bool {
-	lock := "throttle_" + md5Hex(string(key))
+	lock := "throttle_" + keyDigestHex(string(key))
 	err := a.db.WithLock(ctx, lock, 3, func() error {
 		now := time.Now().Unix()
 		row, err := a.db.Query("plugin_data").

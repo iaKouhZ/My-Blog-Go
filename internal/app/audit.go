@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -17,7 +18,8 @@ var (
 
 func (a *App) logError(message string, err error) {
 	if err != nil {
-		log.Printf("[myblog] %s: %v", message, err)
+		// 使用 %q 转义换行与控制字符，避免错误文本注入伪造日志行。
+		log.Printf("[myblog] %s: %s", strconv.Quote(message), strconv.Quote(err.Error()))
 	}
 }
 

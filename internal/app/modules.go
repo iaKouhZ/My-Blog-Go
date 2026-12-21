@@ -120,7 +120,7 @@ var verifySceneAllowed = []string{"register", "reset", "profile"}
 var verifyChannelAllowed = []string{"email", "sms"}
 
 func (s *reqState) verifyTargetLock(channel, target string) string {
-	return "vsend_" + md5Hex(channel+"|"+strings.ToLower(target))
+	return "vsend_" + keyDigestHex(channel+"|"+strings.ToLower(target))
 }
 
 // verifySend 在目标锁内完成重发间隔、每日上限、渠道发送与本地登记。
@@ -339,7 +339,7 @@ func parseOptionInt(raw string, fallback int) int {
 
 // ---------- SMTP L1 module ----------
 
-var smtpLangZh = map[string]string{
+var smtpLangZh = map[string]string{ // #nosec G101 -- SMTP 设置页本地化文案，非硬编码凭据
 	"page_title": "SMTP 发信设置", "mail_subject": "【%s】邮箱验证码",
 	"mail_body": "您的验证码是：%s\n验证码 10 分钟内有效，请勿泄露给他人。", "saved": "配置已保存。",
 	"test_invalid_email": "请填写有效的测试收件邮箱。", "test_need_config": "请先完成 SMTP 配置。",
