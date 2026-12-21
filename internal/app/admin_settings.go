@@ -122,7 +122,6 @@ func (a *App) adminSettingSiteSave(s *reqState) {
 	}
 	if location != nil {
 		a.loc = location
-		time.Local = location
 	}
 	s.audit("setting", "setting.site", "success", map[string]any{"changed": changed})
 	s.flashSet("success", s.adminT("admin.setting.site_saved"))
