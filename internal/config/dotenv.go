@@ -139,7 +139,7 @@ func LoadDotEnv(path string, optional bool) error {
 	if strings.TrimSpace(path) == "" {
 		return errors.New(".env 文件路径为空；禁用加载时不应调用 LoadDotEnv")
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- 路径由部署方通过 -env-file 参数显式指定，不来自外部请求输入
 	if err != nil {
 		if optional && errors.Is(err, os.ErrNotExist) {
 			return nil

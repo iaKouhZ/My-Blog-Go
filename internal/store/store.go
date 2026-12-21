@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -236,7 +237,7 @@ func (db *DB) PurgeLogsBefore(ctx context.Context, cutoff time.Time) (int64, err
 	if err != nil {
 		return 0, err
 	}
-	res, err := db.sql.ExecContext(ctx, "DELETE FROM `"+table+"` WHERE created_at < ? LIMIT 5000", cutoff)
+	res, err := db.sql.ExecContext(ctx, "DELETE FROM `"+table+"` WHERE created_at < ? LIMIT 5000", cutoff) // #nosec G202 -- 表名来自 db.Table，已按 ^[A-Za-z0-9_]+$ 白名单校验；表名无法参数绑定
 	if err != nil {
 		return 0, err
 	}
@@ -255,7 +256,7 @@ func (db *DB) HasColumn(ctx context.Context, table, column string) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	rows, err := db.sql.QueryContext(ctx, "SHOW COLUMNS FROM `"+name+"` WHERE Field = ?", column)
+	rows, err := db.sql.QueryContext(ctx, "SHOW COLUMNS FROM `"+name+"` WHERE Field = ?", column) // #nosec G202 -- 表名来自 db.Table，已按 ^[A-Za-z0-9_]+$ 白名单校验；表名无法参数绑定
 	if err != nil {
 		return false, err
 	}
@@ -269,7 +270,7 @@ func (db *DB) HasIndex(ctx context.Context, table, index string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	rows, err := db.sql.QueryContext(ctx, "SHOW INDEX FROM `"+name+"` WHERE Key_name = ?", index)
+	rows, err := db.sql.QueryContext(ctx, "SHOW INDEX FROM `"+name+"` WHERE Key_name = ?", index) // #nosec G202 -- 表名来自 db.Table，已按 ^[A-Za-z0-9_]+$ 白名单校验；表名无法参数绑定
 	if err != nil {
 		return false, err
 	}
@@ -332,6 +333,10 @@ func (r Row) Int64(key string) int64 {
 	case int:
 		return int64(x)
 	case uint64:
+		// MySQL 无符号列可能超过 int64 上界，饱和截断避免回绕成负数。
+		if x > math.MaxInt64 {
+			return math.MaxInt64
+		}
 		return int64(x)
 	case uint32:
 		return int64(x)

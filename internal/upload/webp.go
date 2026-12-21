@@ -17,7 +17,7 @@ func parseWebP(data []byte) (int, int, error) {
 	}
 	riffSize := binary.LittleEndian.Uint32(data[4:8])
 	// RIFF 声明的文件大小必须与实际字节数严格一致，尾随 HTML/脚本会在此被拒绝。
-	if uint64(riffSize) != uint64(len(data)-8) {
+	if int64(riffSize) != int64(len(data)-8) {
 		return 0, 0, badWebP("RIFF size %d does not match actual %d", riffSize, len(data)-8)
 	}
 	end := len(data)
@@ -61,7 +61,7 @@ func readWebPChunk(data []byte, off, end int) (fourCC string, payload []byte, ne
 	size := binary.LittleEndian.Uint32(data[off+4 : off+8])
 	payloadStart := off + 8
 	remaining := end - payloadStart
-	if uint64(size) > uint64(remaining) {
+	if int64(size) > int64(remaining) {
 		return "", nil, 0, fmt.Errorf("chunk %q size %d exceeds remaining %d bytes", fourCC, size, remaining)
 	}
 	payloadEnd := payloadStart + int(size)

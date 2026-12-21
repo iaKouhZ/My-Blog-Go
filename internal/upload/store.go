@@ -1,7 +1,7 @@
 package upload
 
 import (
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- MD5 仅用于内容寻址文件命名与秒传去重，不作安全校验和
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -38,7 +38,7 @@ func StoreImage(dir string, data []byte, opts Options) (Stored, error) {
 	month := fmt.Sprintf("%02d", int(now.Month()))
 	subPath := year + "/" + month + "/" + img.Filename
 	targetDir := filepath.Join(dir, year, month)
-	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+	if err := os.MkdirAll(targetDir, 0o750); err != nil {
 		return Stored{}, fmt.Errorf("%w: create target directory: %w", ErrStoreFailed, err)
 	}
 	dest := filepath.Join(targetDir, img.Filename)
@@ -61,7 +61,15 @@ func StoreImage(dir string, data []byte, opts Options) (Stored, error) {
 // 其余请求识别为秒传命中。文件系统不支持硬链接时退回 os.Rename（Windows 上
 // 目标已存在会失败并被识别为命中；Unix 上同名目标内容必然相同，原子替换无害）。
 func publishImage(dest string, data []byte, wantMD5 string) (bool, error) {
-	ok, err := existingMatches(dest, wantMD5)
+	// 目标路径由上传根目录与内容哈希文件名拼接而来；用 os.Root 固定目标目录，
+	// 即使上层传入异常路径也无法逃逸出该目录。
+	root, err := os.OpenRoot(filepath.Dir(dest))
+	if err != nil {
+		return false, fmt.Errorf("%w: open target directory: %w", ErrStoreFailed, err)
+	}
+	defer root.Close()
+	name := filepath.Base(dest)
+	ok, err := existingMatches(root, name, wantMD5)
 	if err != nil {
 		return false, err
 	}
@@ -80,7 +88,7 @@ func publishImage(dest string, data []byte, wantMD5 string) (bool, error) {
 		return false, nil
 	}
 	// 硬链接失败：多半是并发请求已发布同名文件；也可能是文件系统不支持硬链接。
-	if ok, existErr := existingMatches(dest, wantMD5); existErr != nil {
+	if ok, existErr := existingMatches(root, name, wantMD5); existErr != nil {
 		return false, errors.Join(existErr, cleanupTemp(tmp))
 	} else if ok {
 		if rmErr := os.Remove(tmp); rmErr != nil {
@@ -89,7 +97,7 @@ func publishImage(dest string, data []byte, wantMD5 string) (bool, error) {
 		return true, nil
 	}
 	if err := os.Rename(tmp, dest); err != nil {
-		if ok, existErr := existingMatches(dest, wantMD5); existErr == nil && ok {
+		if ok, existErr := existingMatches(root, name, wantMD5); existErr == nil && ok {
 			if rmErr := os.Remove(tmp); rmErr != nil {
 				return true, fmt.Errorf("%w: remove temp file after dedupe: %w", ErrStoreFailed, rmErr)
 			}
@@ -153,8 +161,8 @@ func writeTempFile(dir string, data []byte) (string, error) {
 // existingMatches 区分三种情况：(true, nil) 目标已存在且摘要一致；
 // (false, nil) 目标尚不存在；(false, error) 目标存在但不是普通文件、读取失败或摘要不一致。
 // 后一种情况绝不能被当成秒传成功，也不会被覆盖。
-func existingMatches(dest, wantMD5 string) (bool, error) {
-	fi, err := os.Lstat(dest)
+func existingMatches(root *os.Root, name, wantMD5 string) (bool, error) {
+	fi, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -164,11 +172,11 @@ func existingMatches(dest, wantMD5 string) (bool, error) {
 	if !fi.Mode().IsRegular() {
 		return false, fmt.Errorf("%w: existing path %q is not a regular file", ErrDestinationConflict, fi.Name())
 	}
-	f, err := os.Open(dest)
+	f, err := root.Open(name)
 	if err != nil {
 		return false, fmt.Errorf("%w: open existing file: %w", ErrStoreFailed, err)
 	}
-	h := md5.New()
+	h := md5.New() // #nosec G401 -- 仅重算既有文件摘要以核对内容寻址文件名与秒传去重，不作安全校验和
 	_, copyErr := io.Copy(h, f)
 	closeErr := f.Close()
 	if copyErr != nil {
