@@ -1,6 +1,6 @@
 # My-Blog（Go 迁移版 v2.0.0 · 后台 2.0）
 
-这是原零框架 PHP 个人博客的 Go 1.22+ 迁移实现。迁移过程中与 PHP 有关、与 Go 运行时无关的部分（原 `PHP/` 源码、`scripts/php_lang_to_json.mjs`、`migrations/` 基线 SQL、`assets/langs/` 的 PHP 语言包与未被 Go 引用的 PHP 后台资产 `assets/admin/{admin.css,admin.js,nav_sort.js,post-save.js}`）已归档至 `legacy/` 并加入 `.gitignore`，不参与 Go 构建/运行，也不进入版本库或发布包。Go 服务位于 `cmd/myblog`、`internal/`、`web/themes/`、`assets/`、`plugins/`，二期 SDK 与签名工具位于 `sdk/`、`tools/signpack/`。
+这是原零框架 PHP 个人博客的 Go 1.27.5+ 迁移实现。迁移过程中与 PHP 有关、与 Go 运行时无关的部分（原 `PHP/` 源码、`scripts/php_lang_to_json.mjs`、`migrations/` 基线 SQL、`assets/langs/` 的 PHP 语言包与未被 Go 引用的 PHP 后台资产 `assets/admin/{admin.css,admin.js,nav_sort.js,post-save.js}`）已归档至 `legacy/` 并加入 `.gitignore`，不参与 Go 构建/运行，也不进入版本库或发布包。Go 服务位于 `cmd/myblog`、`internal/`、`web/themes/`、`assets/`、`plugins/`，二期 SDK 与签名工具位于 `sdk/`、`tools/signpack/`。
 
 ## 已迁移功能
 
@@ -26,7 +26,7 @@
 
 ## 快速开始
 
-要求：Go 1.22+；MySQL 5.7.44+（集成测试在本机 MySQL 5.7.38 协议兼容版本执行，见迁移状态）；无需 PHP、Composer 或 Node 运行时。
+要求：Go 1.27.5+；MySQL 5.7.44+（集成测试在本机 MySQL 5.7.38 协议兼容版本执行，见迁移状态）；无需 PHP、Composer 或 Node 运行时。
 
 ```sh
 # 1. 依赖（仅白名单：mysql 驱动、x/crypto、goldmark、bluemonday、gopher-lua、wazero 及库自带传递依赖）
@@ -133,9 +133,9 @@ docs/                  部署、插件、主题、合规与迁移状态（发布
 - **安装器与配置**：PHP `install/` 不再被 Go 服务执行；Go 默认从工作目录 `.env`（或 `-env-file`）及系统环境变量读取数据库与运行目录。首位管理员默认只能由本机 CLI `-init-admin` 创建；Web `/install` 仅在显式配置 `MYBLOG_INSTALL_TOKEN`（16–128 字节、合法 UTF-8、不含控制字符；非法值启动失败且不回显）时开放，表单须提交同一令牌（`install_token` 字段，常量时间比较），POST 按 IP 限 10 次/分钟（超限 429），令牌缺失/不匹配返回 403 并写 `install.token_denied` 审计（仅记 reason，不记录令牌值）；未配置令牌或站点已初始化（锁文件或已有管理员）时 `/install` 一律 404。CLI 与 Web 均只创建首位管理员并写安装锁，完成后删除令牌并重启。真实 `.env` 属部署密钥文件，应与上传/数据库凭据一并受保护，不要放进 Web 根或提交到版本库。
 - **QQ OAuth 回调**：为满足「状态变更仅 POST+CSRF」，`/qqlogin-callback` 的 GET 只校签并换取身份到一次性会话状态，随后同源自动提交 POST `/qqlogin/complete` 完成登录/绑定；QQ 开放平台登记的回调地址不变。绑定/解绑仍要求当前密码重验。
 - **后台密码弹窗**：敏感表单带 `data-confirm-password`，由内核 `passwordConfirmDialog` 弹窗收集当前密码后追加 `current_password` 隐藏域再 POST；后端对改密、改联系方式、重置密码、导出日志、插件/主题上传与启用独立做服务端重验。
-- **扩展签名**：默认只安装受内置官方公钥或部署方额外公钥验证通过的 L3 Wasm 插件/带渲染器主题，并在启用插件自有 CSS/JS 自动注入前校验包签名；自建发布者用 `tools/signpack` 生成自己的密钥对，把公钥 `.pub.pem` 放进 `MYBLOG_TRUSTED_KEY_DIR`（不要放私钥）。内置受信公钥为 `release-2026-ed25519.pub.pem`（`899f5e64e440a6adbfe62b36b4f2afb0308e38d548a53b5df2c2710efb936124`）与轮换新增的 `release-2027-ed25519.pub.pem`（`710c3b1220e0e11687814fa82437871addaf12bd4d8abc981c3f1aceccb165a9`）；官方随附示例包（`plugins/hello-world-wasm`、`hello-world-tinygo`、`hello-world-rust` 仍由 2026 密钥签名；`web/themes/wasm-demo` 已移除主题内 `bangumi-wall.css` 并以 2027 新密钥重签）均带 `package.sig`，可离线验签后直接上传。每个 L3 包仍须管理员逐项授权能力；签名解决完整性与发布者信任，不替代能力最小化。
+- **扩展签名**：默认只安装受内置官方公钥或部署方额外公钥验证通过的 L3 Wasm 插件/带渲染器主题，并在启用插件自有 CSS/JS 自动注入前校验包签名；自建发布者用 `tools/signpack` 生成自己的密钥对，把公钥 `.pub.pem` 放进 `MYBLOG_TRUSTED_KEY_DIR`（不要放私钥）。内置受信公钥为 `release-2026-ed25519.pub.pem`（`899f5e64e440a6adbfe62b36b4f2afb0308e38d548a53b5df2c2710efb936124`）与轮换新增的 `release-2027-ed25519.pub.pem`（`710c3b1220e0e11687814fa82437871addaf12bd4d8abc981c3f1aceccb165a9`）；官方随附示例包（`plugins/hello-world-wasm`、`hello-world-tinygo`、`hello-world-rust` 仍由 2026 密钥签名；`web/themes/wasm-demo` 已移除主题内 `bangumi-wall` 并以 2027 新密钥重签）均带 `package.sig`，可离线验签后直接上传。每个 L3 包仍须管理员逐项授权能力；签名解决完整性与发布者信任，不替代能力最小化。
 - **后台路径不向后兼容**：v2.0.0 起后台仅提供 `/admin/...` 路径，不再解析 PHP 的 `user/index.php?m=...`，也不把旧书签/脚本重定向到新后台；自动化、监控或教程里的后台地址需改为新路径。前台文章/分类链接、数据库结构与会话/API 登录流程保持可用。
 
 ## 许可证
 
-沿用源仓库 `LICENSE`；第三方本地化 JS/CSS/字体的版本与来源登记在 `assets/vendor/README.md`。
+本项目采用 `MIT + NO CLAUDE License（MITNC-1.0）`，完整条款见根目录 `LICENSE`；第三方本地化 JS/CSS/字体仍保留其原始许可证，版本与来源登记在 `assets/vendor/README.md`。
