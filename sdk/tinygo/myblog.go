@@ -33,8 +33,7 @@ func alloc(size uint32) uint32 {
 		return 0
 	}
 	buf := make([]byte, size)
-	live = append(live, buf)
-	return uint32(uintptr(unsafe.Pointer(&buf[0])))
+	return ptrOf(buf)
 }
 
 // Packed 把 (ptr,len) 打包为 ABI v1 的 i64 返回值。
@@ -42,8 +41,7 @@ func Packed(data []byte) uint64 {
 	if len(data) == 0 {
 		return 0
 	}
-	live = append(live, data)
-	return uint64(uintptr(unsafe.Pointer(&data[0]))) | uint64(len(data))<<32
+	return uint64(ptrOf(data)) | uint64(len(data))<<32
 }
 
 // Input 返回宿主写入 alloc 缓冲区的输入 JSON 字节；用于需要读取上下文/参数的模块。
@@ -51,6 +49,7 @@ func Input(ptr, length uint32) []byte {
 	if ptr == 0 || length == 0 || length > 4<<20 {
 		return nil
 	}
+	// #nosec G103 -- 宿主传入的线性内存偏移按 ABI v1 还原为只读视图
 	return unsafe.Slice((*byte)(unsafe.Pointer(uintptr(ptr))), length)
 }
 
@@ -72,6 +71,7 @@ func ptrOf(b []byte) uint32 {
 		return 0
 	}
 	live = append(live, b)
+	// #nosec G103 -- wasm ABI 必须以线性内存偏移传递缓冲区
 	return uint32(uintptr(unsafe.Pointer(&b[0])))
 }
 
@@ -79,10 +79,7 @@ func ptrOf(b []byte) uint32 {
 func StorageGet(key string) (string, bool) {
 	kb := []byte(key)
 	out := make([]byte, 4096)
-	op := uint32(uintptr(unsafe.Pointer(&out[0])))
-	// host 写入需保持 out 生命周期；append 到 live 不改变 backing array 地址。
-	live = append(live, out)
-	rc := hostStorageGet(ptrOf(kb), uint32(len(kb)), op, uint32(len(out)))
+	rc := hostStorageGet(ptrOf(kb), uint32(len(kb)), ptrOf(out), uint32(len(out)))
 	if rc < 0 {
 		return "", false
 	}
@@ -102,8 +99,7 @@ func StorageSet(key, value string) bool {
 func RenderData(name string) (string, bool) {
 	nb := []byte(name)
 	out := make([]byte, 4096)
-	live = append(live, out)
-	rc := hostRenderDataGet(ptrOf(nb), uint32(len(nb)), uint32(uintptr(unsafe.Pointer(&out[0]))), uint32(len(out)))
+	rc := hostRenderDataGet(ptrOf(nb), uint32(len(nb)), ptrOf(out), uint32(len(out)))
 	if rc <= 0 {
 		return "", false
 	}
@@ -124,8 +120,7 @@ func HTTPFetch(url, method, headers, body string) ([]byte, int32) {
 	}
 	req := []byte(`{"url":` + JSONQuote(url) + `,"method":` + JSONQuote(method) + `,"headers":` + headers + `,"body":` + JSONQuote(body) + `}`)
 	resp := make([]byte, 262144)
-	live = append(live, resp)
-	rc := hostHTTPFetch(ptrOf(req), uint32(len(req)), uint32(uintptr(unsafe.Pointer(&resp[0]))), uint32(len(resp)))
+	rc := hostHTTPFetch(ptrOf(req), uint32(len(req)), ptrOf(resp), uint32(len(resp)))
 	if rc < 0 {
 		return nil, rc
 	}
