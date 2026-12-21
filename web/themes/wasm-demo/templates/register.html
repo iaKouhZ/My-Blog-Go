@@ -1,0 +1,65 @@
+{{template "header" .}}
+<div id="content">
+<div class="auth-site-name"><a href="{{url "home"}}">{{.site.name}}</a></div>
+<div class="auth-card">
+<h1>{{themeT "theme.auth.register_title" "注册"}}</h1>
+{{if .error}}<div class="form-error">{{.error}}</div>{{end}}
+<form class="auth-form" method="post" action="{{url "register"}}" novalidate>
+{{csrfField}}
+<p><label>{{themeT "theme.auth.username_label" "用户名"}}</label><input type="text" name="username" id="regUsername" value="{{index .old "username"}}" required></p>
+<p><label>{{themeT "theme.auth.nickname_label" "昵称"}}</label><input type="text" name="nickname" value="{{index .old "nickname"}}"></p>
+<p><label>{{themeT "theme.auth.email" "邮箱"}}</label><input type="email" name="email" id="regEmail" value="{{index .old "email"}}"></p>
+{{if .emailEnabled}}
+<p><label>{{themeT "theme.auth.email_code" "邮箱验证码"}}</label><span class="verify-row"><input type="text" name="email_code" id="regEmailCode" maxlength="6"><button type="button" class="btn-small" id="sendEmailCode" data-scene="register" data-channel="email" data-target="#regEmail">{{themeT "theme.auth.send_code" "发送验证码"}}</button></span></p>
+{{end}}
+<p><label>{{themeT "theme.auth.phone" "手机号"}}{{if not .smsEnabled}}{{themeT "theme.auth.optional" "（可选）"}}{{end}}</label><input type="text" name="phone" id="regPhone" value="{{index .old "phone"}}"{{if .smsEnabled}} required{{end}}></p>
+{{if .smsEnabled}}
+<p><label>{{themeT "theme.auth.sms_code" "短信验证码"}}</label><span class="verify-row"><input type="text" name="sms_code" id="regSmsCode" maxlength="6"><button type="button" class="btn-small" id="sendSmsCode" data-scene="register" data-channel="sms" data-target="#regPhone">{{themeT "theme.auth.send_code" "发送验证码"}}</button></span></p>
+{{end}}
+<p><label>{{themeT "theme.auth.password" "密码"}}</label><input type="password" name="password" id="regPassword" required></p>
+<div class="pwd-rules" aria-live="polite">
+<span class="pwd-rule" id="rule-len">{{themeT "theme.auth.pwd_rule_len" "8-64 位"}}</span>
+<span class="pwd-rule" id="rule-upper">{{themeT "theme.auth.pwd_rule_upper" "包含大写字母"}}</span>
+<span class="pwd-rule" id="rule-lower">{{themeT "theme.auth.pwd_rule_lower" "包含小写字母"}}</span>
+<span class="pwd-rule" id="rule-digit">{{themeT "theme.auth.pwd_rule_digit" "包含数字"}}</span>
+<span class="pwd-rule" id="rule-special">{{themeT "theme.auth.pwd_rule_special" "包含特殊字符"}}</span>
+<span class="pwd-rule" id="rule-classes">{{themeT "theme.auth.pwd_rule_classes" "至少三类字符"}}</span>
+<span class="pwd-rule" id="rule-username">{{themeT "theme.auth.pwd_rule_username" "不包含用户名"}}</span>
+</div>
+<p><label>{{themeT "theme.auth.confirm_password" "确认密码"}}</label><input type="password" name="password2" id="regPassword2" required><span class="pwd-match" id="pwdMatch" aria-live="polite"></span></p>
+<p class="form-actions"><button class="submit" type="submit">{{themeT "theme.auth.register_submit" "注册"}}</button></p>
+</form>
+{{doAction "auth_form_footer" "register"}}
+<div class="auth-links">{{themeT "theme.auth.has_account" "已有账号？"}}<a href="{{url "login"}}">{{themeT "theme.auth.login_now" "立即登录"}}</a></div>
+</div>
+<script>
+window.CB_VERIFY = {
+ url: {{jsonScript (url "verify_send")}},
+ csrf: {{jsonScript .csrfToken}},
+ msg: {{jsonScript (dict
+   "fill_target" (themeT "theme.js.verify_fill_target" "请先填写接收目标")
+   "network_error" (themeT "theme.js.verify_network_error" "网络错误，请稍后再试")
+   "retry_in" (themeT "theme.js.verify_retry_in" "%s 秒后可重新发送")
+   "send" (themeT "theme.js.verify_send" "发送验证码"))}}
+};
+window.CB_REG_LANG = {{jsonScript (dict
+ "need_password" (themeT "theme.js.reg_need_password" "请设置密码")
+ "pwd_len" (themeT "theme.js.pwd_len" "密码必须为 8-64 位")
+ "pwd_classes" (themeT "theme.js.pwd_classes" "密码须包含四类字符中至少三类")
+ "pwd_contain_name" (themeT "theme.js.pwd_contain_name" "密码不能包含用户名")
+ "need_username" (themeT "theme.js.reg_need_username" "请填写用户名")
+ "username_invalid" (themeT "theme.js.reg_username_invalid" "用户名为 3-32 位字母、数字或下划线")
+ "email_invalid" (themeT "theme.js.reg_email_invalid" "邮箱格式不正确")
+ "need_email_code" (themeT "theme.js.reg_need_email_code" "请填写邮箱验证码")
+ "need_phone" (themeT "theme.js.reg_need_phone" "请填写手机号")
+ "phone_invalid" (themeT "theme.js.reg_phone_invalid" "手机号格式不正确")
+ "need_sms_code" (themeT "theme.js.reg_need_sms_code" "请填写短信验证码")
+ "need_password2" (themeT "theme.js.reg_need_password2" "请再次输入密码")
+ "pwd_mismatch" (themeT "theme.js.pwd_mismatch" "两次输入的密码不一致")
+ "match_ok" (themeT "theme.js.pwd_match_ok" "两次密码一致")
+ "match_no" (themeT "theme.js.pwd_mismatch_live" "两次密码不一致"))}};
+</script>
+<script src="{{asset "front/verify.js"}}"></script>
+<script src="{{themeAsset "js/pwd_check.js"}}"></script>
+<script src="{{themeAsset "js/register_check.js"}}"></script>
+{{template "footer" .}}

@@ -1,0 +1,10 @@
+{
+  "slug": "hello-world-tinygo",
+  "name": "Hello World (TinyGo Wasm)",
+  "version": "1.0.0",
+  "description": "L3 Wasm 示例：使用 TinyGo SDK 构建的零能力页脚问候（Ed25519 签名）",
+  "author": "Blog Team",
+  "hooks": ["front_footer"],
+  "capabilities": {},
+  "default_options": {}
+}

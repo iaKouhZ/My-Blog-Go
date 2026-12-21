@@ -1,0 +1,56 @@
+{{define "content"}}
+<form method="post" action="{{adminURL "setting/security_save"}}" class="layui-form v-form admin-form" data-confirm-password>
+{{csrfField}}
+<div class="page-head">
+<div><h1>安全设置</h1></div>
+<div class="page-actions"><button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i> 保存安全设置</button></div>
+</div>
+<div class="settings-layout">
+<div class="card settings-card">
+<h3>外链图片</h3>
+<div class="layui-form-item"><label class="v-label" for="imgExtHosts">可信图片主机</label><textarea class="layui-textarea" id="imgExtHosts" name="img_ext_hosts_text" rows="3" maxlength="4000" placeholder="每行一个域名，支持 *.example.com">{{.configuredHostsText}}</textarea><div class="form-hint">站点级可信主机与已授权扩展的主机共同决定前台图片及文章页 CSP；不支持 IP 与端口。</div></div>
+{{$plugins := index .mediaApproval "plugin"}}
+{{range $slug, $info := $plugins}}{{if and $info.Valid (or $info.Hosts $info.Selected)}}
+<div class="approval-box">
+<h3>插件 · {{$slug}} {{if $info.Approved}}<span class="tag ok">已确认</span>{{else}}<span class="tag warn">待确认</span>{{end}}</h3>
+<p class="muted">声明：{{if $info.Hosts}}{{join $info.Hosts ", "}}{{else}}无{{end}}</p>
+<input type="hidden" name="{{printf "img_token_plugin_%s" $slug}}" value="{{$info.Token}}">
+<div class="layui-form-item"><label class="v-label">授权主机子集</label><textarea class="layui-textarea" name="{{printf "img_hosts_plugin_%s" $slug}}" rows="2" maxlength="12001">{{join $info.Selected ","}}</textarea></div>
+</div>
+{{end}}{{end}}
+{{$themes := index .mediaApproval "theme"}}
+{{range $id, $info := $themes}}{{if and $info.Valid (or $info.Hosts $info.Selected)}}
+<div class="approval-box">
+<h3>主题 · {{$id}} {{if $info.Approved}}<span class="tag ok">已确认</span>{{else}}<span class="tag warn">待确认</span>{{end}}</h3>
+<p class="muted">声明：{{if $info.Hosts}}{{join $info.Hosts ", "}}{{else}}无{{end}}</p>
+<input type="hidden" name="{{printf "img_token_theme_%s" $id}}" value="{{$info.Token}}">
+<div class="layui-form-item"><label class="v-label">授权主机子集</label><textarea class="layui-textarea" name="{{printf "img_hosts_theme_%s" $id}}" rows="2" maxlength="12001">{{join $info.Selected ","}}</textarea></div>
+</div>
+{{end}}{{end}}
+</div>
+<div class="card settings-card">
+<h3>认证与限流</h3>
+<div class="form-grid">
+<div class="layui-form-item"><label class="v-label" for="loginMaxFail">登录失败阈值（次）</label><input class="layui-input" type="number" id="loginMaxFail" name="login_max_fail" min="1" max="20" value="{{.opts.login_max_fail}}"></div>
+<div class="layui-form-item"><label class="v-label" for="loginLockMinutes">账号锁定时长（分钟）</label><input class="layui-input" type="number" id="loginLockMinutes" name="login_lock_minutes" min="1" max="1440" value="{{.opts.login_lock_minutes}}"></div>
+<div class="layui-form-item"><label class="v-label" for="sessionTimeout">会话超时（分钟）</label><input class="layui-input" type="number" id="sessionTimeout" name="session_timeout_minutes" min="1" max="1440" value="{{.opts.session_timeout_minutes}}"></div>
+<div class="layui-form-item"><label class="v-label" for="logRetention">日志留存（天）</label><input class="layui-input" type="number" id="logRetention" name="log_retention_days" min="180" max="3650" value="{{.opts.log_retention_days}}"></div>
+<div class="layui-form-item"><label class="v-label" for="pwdExpireDays">密码有效期（天）</label><input class="layui-input" type="number" id="pwdExpireDays" name="pwd_expire_days" min="30" max="365" value="{{.opts.pwd_expire_days}}"></div>
+<div class="layui-form-item"><label class="v-label" for="pwdHistoryCount">保留密码历史（条）</label><input class="layui-input" type="number" id="pwdHistoryCount" name="pwd_history_count" min="0" max="24" value="{{.opts.pwd_history_count}}"></div>
+</div>
+<div class="switch-list">
+<div class="switch-item"><div class="switch-copy"><strong>密码到期强制修改</strong><small>启用后按有效期要求改密</small></div><input type="checkbox" name="pwd_expire_enabled" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.pwd_expire_enabled "1"}} checked{{end}}></div>
+<div class="switch-item"><div class="switch-copy"><strong>信任反向代理 IP 标头</strong><small>仅在可信反代或 CDN 后启用</small></div><input type="checkbox" name="ip_header_enabled" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.ip_header_enabled "1"}} checked{{end}}></div>
+<div class="switch-item"><div class="switch-copy"><strong>仅签名扩展包</strong><small>L3 Wasm 与渲染扩展必须具有受信签名</small></div><input type="checkbox" name="require_signed_packages" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.require_signed_packages "1"}} checked{{end}}></div>
+<div class="switch-item"><div class="switch-copy"><strong>调试日志</strong><small>生产环境保持关闭</small></div><input type="checkbox" name="debug" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.debug "1"}} checked{{end}}></div>
+</div>
+<div class="layui-form-item"><label class="v-label" for="ipHeaderName">IP 标头名称</label><input class="layui-input" type="text" id="ipHeaderName" name="ip_header_name" maxlength="255" value="{{.opts.ip_header_name}}" placeholder="例如 X-Forwarded-For" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="trustedProxyCIDRs">可信代理 IP/CIDR</label><textarea class="layui-textarea" id="trustedProxyCIDRs" name="trusted_proxy_cidrs" rows="3" maxlength="4000" placeholder="逗号、空白或换行分隔，如 127.0.0.1/32 与 ::1/128；留空表示不信任任何转发头">{{.trustedProxyCIDRs}}</textarea><p class="muted">仅当直连对端命中此列表且 X-Forwarded-Proto=https 时才视为 HTTPS；留空表示不信任任何转发头。</p></div>
+</div>
+<div class="card settings-card">
+<h3>受信扩展签名公钥</h3>
+{{range .trustedKeys}}<div class="key-id">{{.}}</div>{{else}}<span class="text-danger">未加载任何受信公钥</span>{{end}}
+</div>
+</div>
+</form>
+{{end}}

@@ -1,0 +1,14 @@
+# 本地运行密钥，不进入版本库或发布包
+.env
+.env.*
+!.env.example
+
+# 依赖与构建产物
+node_modules/
+
+# 发布产物与本地协作记录不入库
+release/
+.tower/
+
+# PHP 迁移专用归档（原 PHP 源码、基线 SQL、语言迁移脚本与 PHP 后台资产），不入库
+legacy/

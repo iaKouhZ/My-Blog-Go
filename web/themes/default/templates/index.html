@@ -1,0 +1,26 @@
+{{template "header" .}}
+<div class="banner"><div class="banner-content">
+<h1 class="banner-title">{{.site.name}}</h1>
+{{if .site.motto}}<p class="banner-subtitle">{{.site.motto}}</p>{{end}}
+</div></div>
+<div id="content">
+{{range .flash}}<div class="{{if eq .Type "success"}}form-ok{{else}}form-error{{end}}">{{.Text}}</div>{{end}}
+{{if not .posts}}<p class="empty-tip">{{themeT "theme.common.empty_posts" "暂无文章。"}}</p>{{end}}
+{{range $post := .posts}}
+{{$postUrl := url "post" (dict "slug" $post.Slug "id" $post.ID)}}
+{{doAction "post_card_before" $post "index"}}
+<article class="post-card">
+<h2 class="post-card-title">{{if $post.IsTop}}<span class="badge badge-seal">{{themeT "theme.common.top_badge" "置顶"}}</span> {{end}}<a href="{{$postUrl}}">{{$post.Title}}</a></h2>
+<div class="post-card-meta">
+{{if gt $post.Author.ID 0}}<a href="{{url "author" (dict "id" $post.Author.ID)}}">{{$post.Author.Nickname}}</a>{{else}}<span>{{$post.Author.Nickname}}</span>{{end}}
+<span class="meta-divider">·</span><span>{{themeDate $post.CreatedAt}}</span>
+{{with $post.Category}}<span class="meta-divider">·</span><a href="{{url "category" (dict "slug" .Slug)}}">{{.Name}}</a>{{end}}
+<span class="meta-divider">·</span><span>{{themeT "theme.common.read_count" (list $post.Views) "阅读 %s"}}</span>
+</div>
+<p class="post-card-excerpt">{{if $post.Excerpt}}{{$post.Excerpt}}{{else}}{{excerptOf $post.Content}}{{end}}</p>
+<a class="post-card-readmore" href="{{$postUrl}}">{{themeT "theme.common.read_more" "继续阅读"}}</a>
+</article>
+{{doAction "post_card_after" $post "index"}}
+{{end}}
+{{paginate .page .totalPages .route .routeParams}}
+{{template "footer" .}}

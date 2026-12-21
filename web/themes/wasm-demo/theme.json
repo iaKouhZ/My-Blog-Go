@@ -1,0 +1,11 @@
+{
+  "slug": "wasm-demo",
+  "name": "My Blog Wasm Renderer Demo",
+  "version": "1.0.0",
+  "author": "Blog Team",
+  "description": "演示 theme-renderer：renderer.wasm 接管正文解析，统一消毒/CSP/回退不变",
+  "type": "front",
+  "contract": "front-1",
+  "renderer": "demo-as-renderer",
+  "client_render": false
+}

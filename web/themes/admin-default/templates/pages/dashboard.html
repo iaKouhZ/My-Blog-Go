@@ -1,0 +1,56 @@
+{{define "content"}}
+<div class="card dashboard-greeting">
+<div class="page-head">
+<div><h1>仪表盘</h1><p class="page-caption">{{.site.name}} · 运行概览</p></div>
+<div class="page-actions">{{if hasCap "edit_posts"}}<a class="layui-btn" href="{{adminURL "post/edit"}}"><i class="layui-icon layui-icon-addition"></i> 写文章</a>{{end}}</div>
+</div>
+<h3>欢迎回来，{{.currentUser.DisplayName}}</h3>
+<p class="greet-welcome">欢迎访问{{.site.name}}</p>
+</div>
+<div class="stat-grid">
+<div class="stat-item"><div class="num">{{index .stats "posts"}}</div><div class="lab">文章总数</div></div>
+<div class="stat-item"><div class="num">{{index .stats "published"}}</div><div class="lab">已发布</div></div>
+<div class="stat-item"><div class="num">{{index .stats "pendingPosts"}}</div><div class="lab">文章待审</div></div>
+<div class="stat-item"><div class="num">{{index .stats "comments"}}</div><div class="lab">评论总数</div></div>
+<div class="stat-item"><div class="num">{{index .stats "pendingComments"}}</div><div class="lab">评论待审</div></div>
+<div class="stat-item"><div class="num">{{index .stats "users"}}</div><div class="lab">用户</div></div>
+</div>
+<div class="dash-grid">
+<div class="card">
+<h3>最近动态</h3>
+{{if .recentLogs}}
+<div class="table-wrap">
+<table class="layui-table" lay-skin="line">
+<thead><tr><th>时间</th><th>用户</th><th>类别</th><th>动作</th><th>结果</th><th>IP</th></tr></thead>
+<tbody>
+{{range .recentLogs}}
+<tr>
+<td class="nowrap">{{formatDateTime .CreatedAt}}</td>
+<td class="nowrap">{{.UserID}}（{{.Role}}）</td>
+<td><span class="tag">{{.Category}}</span></td>
+<td>{{.Action}}</td>
+<td><span class="status-pill {{if eq .Result "fail"}}status-fail{{else}}status-success{{end}}">{{statusLabel .Result}}</span></td>
+<td class="nowrap">{{.IP}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{else}}<div class="empty-state"><i class="layui-icon layui-icon-log"></i>暂无动态记录</div>{{end}}
+<p class="tail-link"><a href="{{adminURL "log/list"}}">进入日志中心 →</a></p>
+</div>
+<div class="card">
+<h3>快捷入口</h3>
+<div class="quick-list">
+{{if hasCap "edit_posts"}}<a class="quick-link" href="{{adminURL "post/edit"}}"><i class="layui-icon layui-icon-edit"></i><span>新建文章</span><i class="layui-icon layui-icon-right arrow"></i></a>{{end}}
+{{if hasCap "edit_posts"}}<a class="quick-link" href="{{adminURL "post/list"}}?status=pending"><i class="layui-icon layui-icon-tips"></i><span>审核文章</span><i class="layui-icon layui-icon-right arrow"></i></a>{{end}}
+{{if hasCap "manage_comments"}}<a class="quick-link" href="{{adminURL "comment/list"}}?status=pending"><i class="layui-icon layui-icon-dialogue"></i><span>审核评论</span><i class="layui-icon layui-icon-right arrow"></i></a>{{end}}
+{{if hasCap "manage_categories"}}<a class="quick-link" href="{{adminURL "category/list"}}"><i class="layui-icon layui-icon-tabs"></i><span>管理分类</span><i class="layui-icon layui-icon-right arrow"></i></a>{{end}}
+{{if hasCap "manage_plugins"}}<a class="quick-link" href="{{adminURL "plugin/list"}}"><i class="layui-icon layui-icon-app"></i><span>扩展插件</span><i class="layui-icon layui-icon-right arrow"></i></a>{{end}}
+{{if hasCap "manage_themes"}}<a class="quick-link" href="{{adminURL "theme/list"}}"><i class="layui-icon layui-icon-template-1"></i><span>主题外观</span><i class="layui-icon layui-icon-right arrow"></i></a>{{end}}
+{{if hasCap "manage_options"}}<a class="quick-link" href="{{adminURL "setting/site"}}"><i class="layui-icon layui-icon-website"></i><span>站点设置</span><i class="layui-icon layui-icon-right arrow"></i></a>{{end}}
+{{if hasCap "manage_security"}}<a class="quick-link" href="{{adminURL "setting/security"}}"><i class="layui-icon layui-icon-password"></i><span>安全设置</span><i class="layui-icon layui-icon-right arrow"></i></a>{{end}}
+</div>
+</div>
+</div>
+{{end}}

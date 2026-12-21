@@ -1,0 +1,67 @@
+{{define "content"}}
+{{if .saveError}}<div class="admin-flash err" role="alert"><i class="layui-icon layui-icon-close-fill"></i><span>{{.saveError}}</span><button type="button" class="admin-flash-close" aria-label="关闭">×</button></div>{{end}}
+{{if .postAudit}}<div class="info-banner warning"><i class="layui-icon layui-icon-tips"></i><span>文章审核已开启，非管理员发布的内容需审核后展示。</span></div>{{end}}
+<div class="card">
+<form method="post" action="{{adminURL "post/save"}}" class="layui-form v-form" data-confirm-password>
+{{csrfField}}
+<input type="hidden" name="revision" value="{{.revision}}">
+<input type="hidden" name="id" value="{{.form.id}}">
+<input type="hidden" name="editor_ajax" value="0">
+<div class="page-head">
+<div><h1>{{if .form.id}}编辑{{if .form.is_page}}页面{{else}}文章{{end}}{{else}}新建{{if .form.is_page}}页面{{else}}文章{{end}}{{end}}</h1></div>
+<div class="page-actions">
+<a class="layui-btn layui-btn-primary" href="{{adminURL "post/list"}}">返回列表</a>
+<button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i> 保存</button>
+</div>
+</div>
+<div class="layui-form-item">
+<label class="v-label" for="postTitle">标题</label>
+<input class="layui-input title-input" type="text" id="postTitle" name="title" maxlength="255" value="{{.form.title}}" placeholder="输入标题" required autocomplete="off">
+</div>
+<div class="filter-bar post-meta-row">
+<div class="filter-field"><label class="v-label" for="postSlug">别名</label><input class="layui-input" type="text" name="slug" id="postSlug" maxlength="100" value="{{.form.slug}}" pattern="[a-z0-9\-]*" placeholder="留空时使用数字 ID" autocomplete="off"></div>
+<div class="filter-field"><label class="v-label" for="postCategory">分类</label><select class="layui-select" name="category_id" id="postCategory"><option value="0">未分类</option>{{range .categories}}<option value="{{.ID}}"{{if eq .ID $.form.category_id}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+<div class="filter-field"><label class="v-label" for="postStatus">状态</label><select class="layui-select" name="status" id="postStatus"><option value="draft"{{if eq .form.status "draft"}} selected{{end}}>草稿</option><option value="pending"{{if eq .form.status "pending"}} selected{{end}}>待审核</option><option value="published"{{if eq .form.status "published"}} selected{{end}}>已发布</option></select></div>
+<label class="check-inline"><input type="checkbox" name="is_page" value="1"{{if .form.is_page}} checked{{end}}> 独立页面</label>
+<label class="check-inline"><input type="checkbox" name="show_in_nav" value="1"{{if .inNav}} checked{{end}}> 显示在导航</label>
+<label class="check-inline"><input type="checkbox" name="comments_closed" value="1"{{if .form.comments_closed}} checked{{end}}> 关闭评论</label>
+</div>
+<div class="layui-form-item">
+<label class="v-label">正文（Markdown）</label>
+<div id="vditor" class="vditor-host" data-editor-config="{{jsonScript (dict
+  "cdn" (asset "vendor/vditor")
+  "lang" "zh_CN"
+  "icon" "ant"
+  "emojiPath" (asset "vendor/vditor/dist/images/emoji")
+  "previewPath" (asset "vendor/vditor/dist/css/content-theme")
+  "uploadUrl" (adminURL "upload/image")
+  "csrf" .csrfToken
+  "failed" (adminT "admin.upload.failed"))}}"></div>
+<textarea name="content" id="contentArea" class="layui-textarea editor-fallback" spellcheck="false">{{.form.content}}</textarea>
+</div>
+<div class="layui-form-item">
+<label class="v-label" for="postExcerpt">摘要 <span class="muted">可选，留空时自动截取正文</span></label>
+<textarea class="layui-textarea" name="excerpt" id="postExcerpt" rows="3" maxlength="500" placeholder="留空时自动截取正文">{{.form.excerpt}}</textarea>
+</div>
+<div class="layui-form-item">
+<label class="v-label">封面 <span class="muted">可选</span></label>
+<div class="cover-drop">
+<img id="coverPreview" class="cover-preview" src="{{if .form.cover}}{{uploadURL .form.cover}}{{end}}" alt=""{{if not .form.cover}} hidden{{end}}>
+<input class="layui-input" type="text" name="cover" id="coverPath" maxlength="255" value="{{.form.cover}}" placeholder="图片地址" autocomplete="off">
+<div class="upload-inline">
+<input type="file" id="coverFile" class="file-native" accept="image/jpeg,image/png,image/webp,image/gif">
+<button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="coverUploadBtn" data-upload-url="{{adminURL "upload/image"}}"><i class="layui-icon layui-icon-upload"></i> 选择图片</button>
+<span class="ui-file-name" data-cover-file-name data-empty="未选择图片">未选择图片</span>
+</div>
+</div>
+</div>
+{{doAction "post_edit_fields" .post}}
+<div class="form-actions">
+<button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i> 保存</button>
+<a class="layui-btn layui-btn-primary" href="{{adminURL "post/list"}}">返回列表</a>
+</div>
+</form>
+</div>
+<script id="vditorIconScript" src="{{asset "vendor/vditor/dist/js/icons/ant.js"}}"></script>
+<script src="{{asset "vendor/vditor/dist/index.min.js"}}"></script>
+{{end}}

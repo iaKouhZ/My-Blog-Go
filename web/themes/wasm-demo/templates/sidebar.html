@@ -1,0 +1,59 @@
+{{define "sidebar"}}
+<aside id="sidebar" role="complementary">
+<div class="sidebar-body">
+<div class="sidebar-site-title"><a href="{{url "home"}}">{{.site.name}}</a></div>
+{{if .site.motto}}<p class="sidebar-site-description">{{.site.motto}}</p>{{end}}
+{{with .site.author}}
+<img class="sidebar-avatar" src="{{avatarURL .Avatar}}" alt="{{.Nickname}}">
+<div class="sidebar-author-name">{{.Nickname}}</div>
+{{if .Signature}}<div class="sidebar-author-bio">{{.Signature}}</div>{{end}}
+{{end}}
+<div class="sidebar-auth">
+{{if .loggedIn}}
+<a class="sidebar-auth-btn primary" href="{{adminURL ""}}">{{themeT "theme.sidebar.dashboard" "仪表盘"}}</a>
+{{else}}
+<a class="sidebar-auth-btn primary" href="{{url "login"}}">{{themeT "theme.sidebar.login" "登录"}}</a>
+{{if not .registerDisabled}}<a class="sidebar-auth-btn" href="{{url "register"}}">{{themeT "theme.sidebar.register" "注册"}}</a>{{end}}
+{{end}}
+</div>
+<div class="sidebar-search">
+<form role="search" method="get" action="{{url "search"}}">
+{{if not .rewriteEnabled}}<input type="hidden" name="r" value="search">{{end}}
+<label><span class="sidebar-site-description">{{themeT "theme.sidebar.search_label" "搜索："}}</span>
+<input type="search" class="search-field" placeholder="{{themeT "theme.sidebar.search_placeholder" "搜索..."}}" name="q" value=""></label>
+</form>
+</div>
+<div class="sidebar-section">
+<h3 class="sidebar-section-title">{{themeT "theme.sidebar.nav" "导航"}}</h3>
+<ul class="sidebar-menu">
+<li><a href="{{url "home"}}">{{themeT "theme.sidebar.home" "首页"}}</a></li>
+{{range .navPages}}<li><a href="{{url "page" (dict "slug" .slug "id" .id)}}">{{.title}}</a></li>{{end}}
+{{range .navItems}}
+{{if .children}}
+<li class="sidebar-menu-parent"><span>{{.title}}</span><ul class="sidebar-menu-children">
+{{range .children}}<li><a href="{{.url}}">{{.title}}</a></li>{{end}}
+</ul></li>
+{{else}}<li><a href="{{.url}}">{{.title}}</a></li>{{end}}
+{{end}}
+</ul>
+</div>
+<div class="sidebar-section">
+<h3 class="sidebar-section-title">{{themeT "theme.sidebar.category" "分类"}}</h3>
+<ul class="sidebar-categories">
+{{range .navCategories}}<li><a href="{{url "category" (dict "slug" .slug)}}">{{.name}} <span class="cat-count">{{.count}}</span></a></li>{{end}}
+</ul>
+</div>
+{{if gt (len .availableLangs) 1}}
+<div class="sidebar-section">
+<h3 class="sidebar-section-title">{{themeT "theme.sidebar.language" "语言"}}</h3>
+<ul class="sidebar-menu sidebar-langs">
+{{range $code, $name := .availableLangs}}<li>{{if eq $code $.langCode}}<span class="lang-current">{{$name}}</span>{{else}}<a href="{{url "lang_switch" (dict "code" $code "redirect" $.canonicalPath)}}">{{$name}}</a>{{end}}</li>{{end}}
+</ul>
+</div>
+{{end}}
+{{doAction "sidebar_widgets"}}
+{{doAction "front_sidebar"}}
+</div>
+<div class="sidebar-darkmode"><button type="button" class="darkmode-toggle" id="darkmode-toggle" aria-label="{{themeT "theme.common.darkmode" "切换暗色模式"}}" title="{{themeT "theme.common.darkmode" "切换暗色模式"}}"><span id="darkmode-icon">☾</span></button></div>
+</aside>
+{{end}}

@@ -1,0 +1,10 @@
+{
+  "slug": "hello-world-wasm",
+  "name": "Hello World (Wasm)",
+  "version": "1.0.0",
+  "description": "L3 Wasm 示例：零能力页脚问候（AssemblyScript SDK 构建，Ed25519 签名）",
+  "author": "Blog Team",
+  "hooks": ["front_footer"],
+  "capabilities": {},
+  "default_options": {}
+}

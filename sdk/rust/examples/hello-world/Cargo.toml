@@ -1,0 +1,12 @@
+[package]
+name = "myblog-wasm-hello-world"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+myblog-wasm-sdk = { path = "../../myblog" }

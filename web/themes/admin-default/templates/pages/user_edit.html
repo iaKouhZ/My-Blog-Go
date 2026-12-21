@@ -1,0 +1,28 @@
+{{define "content"}}
+<form method="post" action="{{adminURL "user/save"}}" class="layui-form v-form admin-form" data-confirm-password>
+{{csrfField}}
+<input type="hidden" name="id" value="{{.form.id}}">
+<div class="page-head">
+<div><h1>{{if .form.id}}编辑用户{{else}}新建用户{{end}}</h1></div>
+<div class="page-actions"><a class="layui-btn layui-btn-primary" href="{{adminURL "user/list"}}">返回</a><button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i> {{if .form.id}}保存{{else}}创建{{end}}</button></div>
+</div>
+{{if .isRoot}}<div class="info-banner"><i class="layui-icon layui-icon-tips"></i><span>当前为站长账号，受保护，不可降权或禁用。</span></div>{{end}}
+<div class="card">
+<h3>基本资料</h3>
+<div class="form-grid">
+<div class="layui-form-item"><label class="v-label" for="userUsername">用户名</label><input class="layui-input" type="text" id="userUsername" name="username" maxlength="32" value="{{.form.username}}"{{if .form.id}} readonly{{else}} required pattern="[A-Za-z0-9_]{3,32}" autocomplete="off"{{end}}></div>
+<div class="layui-form-item"><label class="v-label" for="userNickname">昵称</label><input class="layui-input" type="text" id="userNickname" name="nickname" maxlength="64" value="{{.form.nickname}}" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="userEmail">邮箱</label><input class="layui-input" type="email" id="userEmail" name="email" maxlength="128" value="{{.form.email}}" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="userPhone">手机号</label><input class="layui-input" type="text" id="userPhone" name="phone" maxlength="20" value="{{.form.phone}}" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="userRole">角色</label><select id="userRole" name="role"><option value="user"{{if eq .form.role "user"}} selected{{end}}>普通用户</option><option value="editor"{{if eq .form.role "editor"}} selected{{end}}>编辑</option><option value="admin"{{if eq .form.role "admin"}} selected{{end}}>管理员</option></select></div>
+<div class="layui-form-item"><label class="v-label" for="userStatus">状态</label><select id="userStatus" name="status"><option value="1"{{if eq (printf "%v" .form.status) "1"}} selected{{end}}>启用</option><option value="0"{{if eq (printf "%v" .form.status) "0"}} selected{{end}}>禁用</option></select></div>
+</div>
+</div>
+<div class="card">
+<h3>账户安全</h3>
+{{if .form.id}}<div class="layui-form-item"><label class="v-label" for="userNewPassword">重置密码</label><input class="layui-input" type="password" id="userNewPassword" name="new_password" maxlength="128" autocomplete="new-password" placeholder="留空则不修改"><div class="form-hint">敏感操作保存时会要求重验当前密码。</div></div>{{end}}
+<div class="layui-form-item"><label class="v-label">下次登录强制改密</label><input type="checkbox" name="force_change" value="1" lay-skin="switch" lay-text="开启|关闭"></div>
+<div class="form-actions"><button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i> {{if .form.id}}保存{{else}}创建{{end}}</button><a class="layui-btn layui-btn-primary" href="{{adminURL "user/list"}}">返回</a></div>
+</div>
+</form>
+{{end}}

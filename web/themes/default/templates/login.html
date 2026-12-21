@@ -1,0 +1,17 @@
+{{template "header" .}}
+<div id="content">
+<div class="auth-site-name"><a href="{{url "home"}}">{{.site.name}}</a></div>
+<div class="auth-card">
+<h1>{{themeT "theme.auth.login_title" "登录"}}</h1>
+{{range .flash}}<div class="{{if eq .Type "success"}}form-ok{{else}}form-error{{end}}">{{.Text}}</div>{{end}}
+{{if .error}}<div class="form-error">{{.error}}</div>{{end}}
+<form class="auth-form" method="post" action="{{url "login"}}">
+{{csrfField}}
+<p><label>{{themeT "theme.auth.account" "账号"}}</label><input type="text" name="account" value="{{.account}}" required></p>
+<p><label>{{themeT "theme.auth.password" "密码"}}</label><input type="password" name="password" required></p>
+<p class="form-actions"><button class="submit" type="submit">{{themeT "theme.auth.login_submit" "登录"}}</button></p>
+</form>
+{{doAction "auth_form_footer" "login"}}
+<div class="auth-links"><a href="{{url "forgot"}}">{{themeT "theme.auth.forgot_link" "忘记密码？"}}</a>{{if not .registerDisabled}} · <a href="{{url "register"}}">{{themeT "theme.auth.register_link" "注册账号"}}</a>{{end}}</div>
+</div>
+{{template "footer" .}}

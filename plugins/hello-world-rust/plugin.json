@@ -1,0 +1,10 @@
+{
+  "slug": "hello-world-rust",
+  "name": "Hello World (Rust Wasm)",
+  "version": "1.0.0",
+  "description": "L3 Wasm 示例：使用 Rust SDK 构建的零能力页脚问候（Ed25519 签名）",
+  "author": "Blog Team",
+  "hooks": ["front_footer"],
+  "capabilities": {},
+  "default_options": {}
+}

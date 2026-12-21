@@ -1,0 +1,40 @@
+{{define "content"}}
+<div class="page-head">
+<div><h1>用户</h1></div>
+<div class="page-actions"><a class="layui-btn" href="{{adminURL "user/edit"}}"><i class="layui-icon layui-icon-addition"></i> 新建用户</a></div>
+</div>
+<div class="card">
+<div class="table-wrap">
+<table class="layui-table" lay-skin="line">
+<thead><tr><th class="id-cell">#</th><th>用户</th><th>邮箱 / 手机</th><th>角色</th><th>状态</th><th style="width:280px">操作</th></tr></thead>
+<tbody>
+{{range $u := .users}}
+<tr>
+<td class="id-cell">{{.ID}}</td>
+<td><div class="user-cell"><span class="avatar-initial">{{with .Nickname}}{{printf "%.1s" .}}{{else}}{{printf "%.1s" .Username}}{{end}}</span><div><strong>{{.Nickname}}</strong><small>@{{.Username}}</small></div></div></td>
+<td><div>{{if .Email}}{{maskEmail .Email}}{{else}}<span class="muted">未绑定邮箱</span>{{end}}</div><div class="muted">{{if .Phone}}{{maskPhone .Phone}}{{else}}<span class="muted">未绑定手机</span>{{end}}</div></td>
+<td><span class="role-badge">{{statusLabel .Role}}</span></td>
+<td><div class="row-actions">
+{{if eq .Status 1}}<span class="status-pill status-success">启用</span>{{else}}<span class="status-pill status-disabled">禁用</span>{{end}}
+{{if .IsBanned}}<span class="status-pill status-danger">已封禁</span>{{end}}{{if .IsDeleted}}<span class="status-pill status-muted">已注销</span>{{end}}{{if .LockedUntil}}<span class="status-pill status-warning">锁定中</span>{{end}}
+{{if eq .ID $.rootId}}<span class="tag info">站长</span>{{end}}
+</div></td>
+<td><div class="row-actions">
+<a class="layui-btn layui-btn-xs" href="{{adminURL "user/edit"}}?id={{.ID}}">编辑</a>
+{{if .LockedUntil}}<form method="post" action="{{adminURL "user/unlock"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="user/list?page={{$.page}}"><button class="layui-btn layui-btn-xs layui-btn-normal" type="submit">解锁</button></form>{{end}}
+{{if .IsBanned}}<form method="post" action="{{adminURL "user/unban"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="user/list?page={{$.page}}"><button class="layui-btn layui-btn-xs layui-btn-normal" type="submit">解封</button></form>{{else if ne .ID $.rootId}}<form method="post" data-confirm-password action="{{adminURL "user/ban"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="user/list?page={{$.page}}"><button class="layui-btn layui-btn-xs layui-btn-primary" type="submit">封禁</button></form>{{end}}
+{{if .IsDeleted}}<form method="post" action="{{adminURL "user/restore"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="user/list?page={{$.page}}"><button class="layui-btn layui-btn-xs layui-btn-normal" type="submit">恢复</button></form>{{else if ne .ID $.rootId}}<form method="post" data-confirm-password action="{{adminURL "user/deregister"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="user/list?page={{$.page}}"><button class="layui-btn layui-btn-xs layui-btn-primary" type="submit">注销</button></form>{{end}}
+</div></td>
+</tr>
+{{else}}<tr><td colspan="6" class="table-empty"><i class="layui-icon layui-icon-user"></i>暂无用户</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+<div class="table-footer"><span>共 {{.total}} 位用户</span>
+<div class="pager">
+{{if gt .page 1}}<a href="{{adminURL "user/list"}}?page={{add .page -1}}">上一页</a>{{else}}<span class="disabled">上一页</span>{{end}}
+<span class="current">{{.page}} / {{.totalPages}}</span>
+{{if lt .page .totalPages}}<a href="{{adminURL "user/list"}}?page={{add .page 1}}">下一页</a>{{else}}<span class="disabled">下一页</span>{{end}}
+</div></div>
+</div>
+{{end}}

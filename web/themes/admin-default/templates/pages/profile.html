@@ -1,0 +1,31 @@
+{{define "content"}}
+<div class="page-head">
+<div><h1>个人资料</h1></div>
+<div class="page-actions"><a class="layui-btn layui-btn-primary" href="{{adminURL "profile/password"}}"><i class="layui-icon layui-icon-password"></i> 修改密码</a></div>
+</div>
+<div class="profile-layout">
+<div class="card profile-summary">
+{{if .user.Avatar}}<div class="profile-avatar-lg"><img id="avatarPreview" src="{{uploadURL .user.Avatar}}" alt=""></div>{{else}}<div class="profile-avatar-lg"><img id="avatarPreview" src="" alt="" hidden><span id="avatarInitial">{{with .user.Nickname}}{{printf "%.1s" .}}{{else}}{{printf "%.1s" .user.Username}}{{end}}</span></div>{{end}}
+<h2>{{.user.Nickname}}</h2><p>@{{.user.Username}} · {{if .user.Email}}{{.user.Email}}{{else}}未设置邮箱{{end}}</p>
+<span class="role-badge">{{statusLabel .user.Role}}</span>
+</div>
+<div class="card">
+<h3>个人信息</h3>
+<form method="post" action="{{adminURL "profile/save"}}" class="layui-form v-form admin-form" data-confirm-password>
+{{csrfField}}
+<div class="layui-form-item"><label class="v-label">用户名</label><input class="layui-input" type="text" value="{{.user.Username}}" disabled></div>
+<div class="layui-form-item"><label class="v-label" for="profileNickname">昵称</label><input class="layui-input" type="text" id="profileNickname" name="nickname" maxlength="64" value="{{.user.Nickname}}" autocomplete="nickname"></div>
+<div class="layui-form-item"><label class="v-label" for="profileSignature">个性签名</label><input class="layui-input" type="text" id="profileSignature" name="signature" maxlength="100" value="{{.user.Signature}}" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="profileEmail">邮箱</label><input class="layui-input" type="email" id="profileEmail" name="email" maxlength="128" value="{{.user.Email}}" autocomplete="email"></div>
+{{if .emailEnabled}}<div class="layui-form-item"><label class="v-label" for="profileEmailCode">邮箱验证码</label><input class="layui-input" type="text" id="profileEmailCode" name="email_code" maxlength="6" autocomplete="one-time-code" placeholder="变更邮箱时填写"></div>{{end}}
+<div class="layui-form-item"><label class="v-label" for="profilePhone">手机号</label><input class="layui-input" type="text" id="profilePhone" name="phone" maxlength="20" value="{{.user.Phone}}" autocomplete="tel"></div>
+{{if .smsEnabled}}<div class="layui-form-item"><label class="v-label" for="profileSmsCode">短信验证码</label><input class="layui-input" type="text" id="profileSmsCode" name="sms_code" maxlength="6" autocomplete="one-time-code" placeholder="变更手机号时填写"></div>{{end}}
+<div class="layui-form-item"><label class="v-label" for="avatarPath">头像</label>
+<div class="upload-inline"><input class="layui-input" type="text" id="avatarPath" name="avatar" maxlength="255" value="{{.user.Avatar}}" placeholder="头像地址" autocomplete="off"><input type="file" id="avatarFile" class="file-native" accept="image/jpeg,image/png,image/webp,image/gif"><button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="avatarUploadBtn" data-upload-url="{{adminURL "upload/avatar"}}"><i class="layui-icon layui-icon-upload"></i> 上传头像</button></div>
+</div>
+<div class="form-actions"><button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i> 保存资料</button></div>
+</form>
+</div>
+</div>
+{{doAction "profile_cards" .user}}
+{{end}}

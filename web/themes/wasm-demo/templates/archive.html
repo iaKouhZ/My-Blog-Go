@@ -1,0 +1,31 @@
+{{template "header" .}}
+<div id="content">
+{{if eq .route "author"}}
+<div class="author-header">
+<img class="author-header-avatar" src="{{avatarURL .subject.Avatar}}" alt="{{.subject.Nickname}}">
+<div class="author-header-name">{{.subject.Nickname}}</div>
+{{if .subject.Signature}}<p class="author-header-signature">{{.subject.Signature}}</p>{{end}}
+{{doAction "author_header_after" .subject}}
+</div>
+{{else}}
+<div class="page-header"><h1 class="page-title">{{.title}}</h1>{{if .subject.Description}}<p class="page-description">{{.subject.Description}}</p>{{end}}</div>
+{{end}}
+{{if not .posts}}<p class="empty-tip">{{themeT "theme.common.empty_archive" "该归档下暂无文章。"}}</p>{{end}}
+{{range $post := .posts}}
+{{$postUrl := url "post" (dict "slug" $post.Slug "id" $post.ID)}}
+{{doAction "post_card_before" $post "archive"}}
+<article class="post-card">
+<h2 class="post-card-title">{{if $post.IsTop}}<span class="badge badge-seal">{{themeT "theme.common.top_badge" "置顶"}}</span> {{end}}<a href="{{$postUrl}}">{{$post.Title}}</a></h2>
+<div class="post-card-meta">
+{{if gt $post.Author.ID 0}}<a href="{{url "author" (dict "id" $post.Author.ID)}}">{{$post.Author.Nickname}}</a>{{else}}<span>{{$post.Author.Nickname}}</span>{{end}}
+<span class="meta-divider">·</span><span>{{themeDate $post.CreatedAt}}</span>
+{{with $post.Category}}<span class="meta-divider">·</span><a href="{{url "category" (dict "slug" .Slug)}}">{{.Name}}</a>{{end}}
+<span class="meta-divider">·</span><span>{{themeT "theme.common.read_count" (list $post.Views) "阅读 %s"}}</span>
+</div>
+<p class="post-card-excerpt">{{if $post.Excerpt}}{{$post.Excerpt}}{{else}}{{excerptOf $post.Content}}{{end}}</p>
+<a class="post-card-readmore" href="{{$postUrl}}">{{themeT "theme.common.read_more" "继续阅读"}}</a>
+</article>
+{{doAction "post_card_after" $post "archive"}}
+{{end}}
+{{paginate .page .totalPages .route .routeParams}}
+{{template "footer" .}}

@@ -1,0 +1,9 @@
+{
+  "slug": "admin-default",
+  "name": "My Blog Admin Default",
+  "version": "1.0.0",
+  "type": "admin",
+  "contract": "admin-5",
+  "renderer": "default",
+  "client_render": false
+}

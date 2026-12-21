@@ -1,0 +1,35 @@
+{{define "footer"}}</div><!-- /#content -->
+<footer class="site-footer">
+<p>{{copyrightLine}}</p>
+{{$icp := icpNumber}}{{ $gongan := gonganNumber }}
+{{if or $icp $gongan}}
+<div class="footer-beian">
+{{if $icp}}<a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener">{{$icp}}</a>{{end}}
+{{if and $icp $gongan}}<span class="beian-divider">|</span>{{end}}
+{{if $gongan}}
+{{$code := gonganCode $gongan}}
+<a href="{{if $code}}https://beian.mps.gov.cn/#/query/webSearch?code={{$code}}{{else}}https://beian.mps.gov.cn/#/query/webSearch{{end}}" target="_blank" rel="nofollow noopener" class="beian-gongan"><img src="{{themeAsset "gongan-icon.png"}}" alt="" class="gongan-icon">{{$gongan}}</a>
+{{end}}
+</div>
+{{end}}
+<div class="footer-account">
+{{if .loggedIn}}
+<a href="{{adminURL ""}}">{{themeT "theme.footer.admin" "进入后台"}}</a> ·
+<form method="post" action="{{url "logout"}}" class="footer-logout-form">{{csrfField}}<button type="submit" class="footer-logout">{{themeT "theme.footer.logout" "登出"}}</button></form>
+{{else}}
+<a href="{{url "login"}}">{{themeT "theme.footer.login" "登录"}}</a>
+{{if not .registerDisabled}} · <a href="{{url "register"}}">{{themeT "theme.footer.register" "注册"}}</a>{{end}}
+{{end}}
+</div>
+</footer>
+</div><!-- /#main -->
+</div><!-- /.site-wrapper -->
+<button type="button" class="back-to-top" id="back-to-top" aria-label="{{themeT "theme.common.back_to_top" "回到顶部"}}" title="{{themeT "theme.common.back_to_top" "回到顶部"}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+{{doAction "front_footer"}}
+<script src="{{asset "vendor/katex/katex.min.js"}}"></script>
+<script src="{{asset "vendor/highlight.js/highlight.min.js"}}"></script>
+<script src="{{themeAsset "js/render.js"}}"></script>
+<script src="{{themeAsset "theme.js"}}"></script>
+</body>
+</html>
+{{end}}

@@ -1,0 +1,301 @@
+name: package
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+          cache: true
+      - name: Resolve package version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="${GITHUB_REF:-}"
+          version=""
+          if [[ "$ref" == refs/tags/v* ]]; then
+            version="${ref#refs/tags/v}"
+          else
+            # 非 tag 触发时从源码版本常量解析，优先 cmd/myblog/main.go，再回退 internal/app/app.go 与 -version 输出。
+            for src in cmd/myblog/main.go internal/app/app.go; do
+              if [[ -f "$src" ]]; then
+                candidate="$(sed -n 's/^[[:space:]]*appVersion[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$src" | head -n 1)"
+                if [[ -n "$candidate" ]]; then
+                  version="$candidate"
+                  break
+                fi
+              fi
+            done
+            if [[ -z "$version" && -f cmd/myblog/main.go ]]; then
+              version="$(sed -n 's/.*fmt\.Println("myblog \([^"]*\)").*/\1/p' cmd/myblog/main.go | head -n 1)"
+            fi
+          fi
+          if [[ ! "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
+            echo "::error::Unable to resolve a valid package version (got '$version')"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Resolved package version: $version"
+      - name: Build Linux and Windows static binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/bin
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/bin/myblog-linux-amd64 ./cmd/myblog
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/bin/myblog-windows-amd64.exe ./cmd/myblog
+          ls -l dist/bin
+      - name: Verify Linux binary version
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          chmod +x dist/bin/myblog-linux-amd64
+          output="$(./dist/bin/myblog-linux-amd64 -version)"
+          echo "$output"
+          if [[ "$output" != "myblog ${VERSION}" ]]; then
+            echo "::error::Linux binary version mismatch: expected 'myblog ${VERSION}', got '${output}'"
+            exit 1
+          fi
+      - name: Stage fresh-install package, create zip and checksum, verify entries
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import shutil
+          import zipfile
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          pkg_name = f"My-Blog-Go-{version}"
+          root = Path.cwd()
+          dist = root / "dist"
+          zip_name = f"{pkg_name}-release.zip"
+          zip_path = dist / zip_name
+          sha_path = dist / f"{zip_name}.sha256"
+          stage_root = dist / "stage"
+          pkg = stage_root / pkg_name
+
+          if stage_root.exists():
+              shutil.rmtree(stage_root)
+          for stale in (zip_path, sha_path):
+              if stale.exists():
+                  stale.unlink()
+
+          # 仅组装全新安装运行所需资源；源目录中的其它内容一律不进入发布包。
+          (pkg / "bin").mkdir(parents=True)
+          shutil.copy2(dist / "bin" / "myblog-linux-amd64", pkg / "bin" / "myblog-linux-amd64")
+          shutil.copy2(dist / "bin" / "myblog-windows-amd64.exe", pkg / "bin" / "myblog-windows-amd64.exe")
+          shutil.copytree(root / "assets", pkg / "assets")
+          for theme in ("default", "admin-default"):
+              shutil.copytree(root / "web" / "themes" / theme, pkg / "web" / "themes" / theme)
+          (pkg / "uploads").mkdir()
+          (pkg / "plugins").mkdir()
+          for name in (".env.example", "README.md", "LICENSE"):
+              shutil.copy2(root / name, pkg / name)
+
+          entries = [(f"{pkg_name}/", None, True)]
+          for dirpath, dirnames, filenames in os.walk(pkg):
+              dirnames.sort()
+              filenames.sort()
+              rel_dir = Path(dirpath).relative_to(pkg).as_posix()
+              prefix = f"{pkg_name}/" if rel_dir == "." else f"{pkg_name}/{rel_dir}/"
+              for dirname in dirnames:
+                  entries.append((f"{prefix}{dirname}/", None, True))
+              for filename in filenames:
+                  entries.append((f"{prefix}{filename}", Path(dirpath) / filename, False))
+          entries[1:] = sorted(entries[1:], key=lambda entry: entry[0])
+
+          # 固定条目顺序、时间戳与权限位，保证相同输入生成确定性 zip。
+          with zipfile.ZipFile(zip_path, "w", allowZip64=True) as zf:
+              for arcname, source, is_dir in entries:
+                  info = zipfile.ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
+                  info.create_system = 3
+                  if is_dir:
+                      info.compress_type = zipfile.ZIP_STORED
+                      info.external_attr = (0o040755 << 16) | 0x10
+                      zf.writestr(info, b"")
+                  else:
+                      info.compress_type = zipfile.ZIP_DEFLATED
+                      executable = arcname in (
+                          f"{pkg_name}/bin/myblog-linux-amd64",
+                          f"{pkg_name}/bin/myblog-windows-amd64.exe",
+                      )
+                      info.external_attr = (0o100755 if executable else 0o100644) << 16
+                      zf.writestr(info, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+          digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+          with open(sha_path, "w", encoding="utf-8", newline="\n") as fh:
+              fh.write(f"{digest} *{zip_name}\n")
+
+          required_dirs = [
+              f"{pkg_name}/",
+              f"{pkg_name}/bin/",
+              f"{pkg_name}/assets/",
+              f"{pkg_name}/web/",
+              f"{pkg_name}/web/themes/",
+              f"{pkg_name}/web/themes/default/",
+              f"{pkg_name}/web/themes/admin-default/",
+              f"{pkg_name}/uploads/",
+              f"{pkg_name}/plugins/",
+          ]
+          required_files = [
+              f"{pkg_name}/bin/myblog-linux-amd64",
+              f"{pkg_name}/bin/myblog-windows-amd64.exe",
+              f"{pkg_name}/assets/favicon.svg",
+              f"{pkg_name}/assets/admin/default-avatar.svg",
+              f"{pkg_name}/assets/front/verify.js",
+              f"{pkg_name}/assets/vendor/layui/layui.js",
+              f"{pkg_name}/web/themes/default/theme.json",
+              f"{pkg_name}/web/themes/default/templates/index.html",
+              f"{pkg_name}/web/themes/admin-default/theme.json",
+              f"{pkg_name}/web/themes/admin-default/templates/layout.html",
+              f"{pkg_name}/.env.example",
+              f"{pkg_name}/README.md",
+              f"{pkg_name}/LICENSE",
+          ]
+          allowed_root_files = {
+              f"{pkg_name}/.env.example",
+              f"{pkg_name}/README.md",
+              f"{pkg_name}/LICENSE",
+          }
+          allowed_bin_files = {
+              f"{pkg_name}/bin/myblog-linux-amd64",
+              f"{pkg_name}/bin/myblog-windows-amd64.exe",
+          }
+          allowed_theme_dirs = {"default", "admin-default"}
+          forbidden_prefixes = [
+              "migrations",
+              "tools",
+              "sdk",
+              "docs",
+              "PHP",
+              "scripts",
+              ".github",
+              "cmd",
+              "internal",
+              "legacy",
+              "release",
+              "go.mod",
+              "go.sum",
+              "AGENTS.md",
+              "node_modules",
+              "web/themes/wasm-demo",
+          ]
+
+          with zipfile.ZipFile(zip_path) as zf:
+              names = zf.namelist()
+              if len(names) != len(set(names)):
+                  raise SystemExit("duplicate zip entries detected")
+              missing = [entry for entry in required_dirs + required_files if entry not in names]
+              if missing:
+                  raise SystemExit("missing required package entries: " + ", ".join(missing))
+              for name in required_files:
+                  if zf.getinfo(name).file_size <= 0:
+                      raise SystemExit(f"required file is empty: {name}")
+              for info in zf.infolist():
+                  name = info.filename
+                  if not name.startswith(f"{pkg_name}/"):
+                      raise SystemExit(f"entry outside package root: {name}")
+                  if "\\" in name or name.startswith("/"):
+                      raise SystemExit(f"unsafe entry path: {name}")
+                  rel = name[len(pkg_name) + 1 :]
+                  if not rel:
+                      continue
+                  if any(part in ("", ".", "..") for part in rel.rstrip("/").split("/")):
+                      raise SystemExit(f"unsafe entry path: {name}")
+                  clean_rel = rel.rstrip("/")
+                  for forbidden in forbidden_prefixes:
+                      if clean_rel == forbidden or clean_rel.startswith(forbidden + "/"):
+                          raise SystemExit(f"forbidden entry in package: {name}")
+                  if info.is_dir():
+                      if rel in ("bin/", "assets/", "uploads/", "plugins/", "web/", "web/themes/"):
+                          continue
+                      if rel.startswith("assets/"):
+                          continue
+                      if rel.startswith("web/themes/"):
+                          theme = rel[len("web/themes/") :].split("/", 1)[0]
+                          if theme in allowed_theme_dirs:
+                              continue
+                      raise SystemExit(f"unexpected directory in package: {name}")
+                  if name in allowed_root_files or name in allowed_bin_files:
+                      continue
+                  if name.startswith(f"{pkg_name}/assets/"):
+                      continue
+                  if any(name.startswith(f"{pkg_name}/web/themes/{theme}/") for theme in allowed_theme_dirs):
+                      continue
+                  raise SystemExit(f"unexpected file in package: {name}")
+              for empty_dir in (f"{pkg_name}/uploads/", f"{pkg_name}/plugins/"):
+                  nested = [name for name in names if name.startswith(empty_dir) and name != empty_dir]
+                  if nested:
+                      raise SystemExit(f"{empty_dir} must stay empty, found: " + ", ".join(nested[:5]))
+
+          print(f"Verified {zip_name}: {len(names)} entries, {len(required_files)} required files present, forbidden paths absent")
+          print(f"SHA-256: {digest} *{zip_name}")
+          PY
+          (cd dist && sha256sum -c "My-Blog-Go-${VERSION}-release.zip.sha256")
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: myblog-package-${{ steps.version.outputs.version }}
+          path: |
+            dist/My-Blog-Go-${{ steps.version.outputs.version }}-release.zip
+            dist/My-Blog-Go-${{ steps.version.outputs.version }}-release.zip.sha256
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE_ZIP: My-Blog-Go-${{ needs.package.outputs.version }}-release.zip
+    steps:
+      - name: Download package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: myblog-package-${{ needs.package.outputs.version }}
+          path: dist
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          cd dist
+          sha256sum -c "${PACKAGE_ZIP}.sha256"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Updating existing release: $tag"
+            gh release upload "$tag" "${PACKAGE_ZIP}" "${PACKAGE_ZIP}.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "Creating release: $tag"
+            gh release create "$tag" "${PACKAGE_ZIP}" "${PACKAGE_ZIP}.sha256" --repo "$GITHUB_REPOSITORY" --title "My-Blog-Go ${VERSION}" --generate-notes
+          fi

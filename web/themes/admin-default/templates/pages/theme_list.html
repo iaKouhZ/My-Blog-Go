@@ -1,0 +1,48 @@
+{{define "content"}}
+<div class="page-head">
+<div><h1>主题</h1></div>
+</div>
+<div class="card upload-card">
+<h3>安装主题包</h3>
+<form method="post" action="{{adminURL "theme/upload"}}" enctype="multipart/form-data" data-confirm-password>
+{{csrfField}}
+<label class="upload-drop" for="themeZip"><i class="layui-icon layui-icon-upload"></i><span><strong>选择主题压缩包</strong><small>ZIP · 最大 {{.uploadLimitMB}} MB</small></span><input class="file-native js-file-input" type="file" id="themeZip" name="theme_zip" accept=".zip" required><span class="ui-file-name" data-empty="未选择文件">未选择文件</span></label>
+<button class="layui-btn" type="submit"><i class="layui-icon layui-icon-upload"></i> 上传主题</button>
+</form>
+</div>
+<div class="theme-grid">
+{{range $t := .themes}}
+{{$isCurrent := or (eq .Dir $.active) (eq .Dir $.activeAdmin)}}
+{{$info := index $.mediaApproval .Dir}}
+<div class="theme-card{{if $isCurrent}} is-active{{end}}">
+<div class="theme-head"><div>
+<h2 class="theme-title">{{.Name}}{{if $isCurrent}}<span class="tag ok">当前启用</span>{{end}}{{if eq .Type "admin"}}<span class="tag info">后台</span>{{else}}<span class="tag">前台</span>{{end}}</h2>
+<p class="theme-meta">v{{.Version}} · {{.Dir}}{{if and .Renderer (ne .Renderer "default")}} · 渲染器 {{.Renderer}}{{end}}</p>
+{{if .Description}}<p class="theme-desc">{{.Description}}</p>{{end}}
+</div></div>
+{{if .ClientRender}}<div class="info-banner warning"><i class="layui-icon layui-icon-tips"></i><span>客户端渲染主题：正文由浏览器端解析。</span></div>{{end}}
+{{if or (not $isCurrent) $info.Hosts $info.Selected}}
+<form method="post" action="{{adminURL "theme/activate"}}" class="layui-form admin-form" data-confirm-password>
+{{csrfField}}
+<input type="hidden" name="dir" value="{{.Dir}}">
+<input type="hidden" name="img_token" value="{{$info.Token}}">
+<div class="plugin-section">
+{{if $info.Hosts}}<div class="signature-line"><span>外链图片：</span><span>{{join $info.Hosts ", "}}</span></div>{{end}}
+{{if $info.Hosts}}
+<div class="layui-form-item"><div class="layui-input-block"><textarea class="layui-textarea" name="img_hosts_text" rows="2" maxlength="12001" placeholder="可选：仅授权声明的部分主机">{{join $info.Selected ","}}</textarea></div></div>
+{{end}}
+<input type="hidden" name="img_confirm" value="1">
+</div>
+<div class="theme-actions">
+<button class="layui-btn layui-btn-sm{{if $isCurrent}} layui-btn-primary{{end}}" type="submit">{{if $isCurrent}}重新确认{{else}}一键授权并启用{{end}}</button>
+</div>
+</form>
+{{end}}
+<div class="theme-actions">
+{{if ne .Type "admin"}}<a class="btn-link" href="{{adminURL "theme/setting"}}?dir={{urlquery .Dir}}"><i class="layui-icon layui-icon-set"></i> 主题设置</a>{{end}}
+{{if and (ne .Dir "default") (ne .Dir "admin-default") (ne .Dir $.active) (ne .Dir $.activeAdmin)}}<form method="post" data-confirm-password action="{{adminURL "theme/delete"}}">{{csrfField}}<input type="hidden" name="dir" value="{{.Dir}}"><button class="btn-link danger" type="submit"><i class="layui-icon layui-icon-delete"></i> 删除</button></form>{{end}}
+</div>
+</div>
+{{else}}<div class="card"><div class="empty-state"><i class="layui-icon layui-icon-template-1"></i>暂无主题</div></div>{{end}}
+</div>
+{{end}}

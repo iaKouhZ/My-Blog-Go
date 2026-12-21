@@ -1,0 +1,19 @@
+{{define "header"}}<!DOCTYPE html>
+<html lang="{{.locale}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.pageTitle}}</title>
+{{if .site.description}}<meta name="description" content="{{.site.description}}">{{end}}
+<link rel="stylesheet" href="{{themeAsset "style.css"}}">
+<link rel="stylesheet" href="{{asset "vendor/katex/katex.min.css"}}">
+<link rel="stylesheet" href="{{asset "vendor/highlight.js/default.min.css"}}">
+{{doAction "front_head"}}
+</head>
+<body data-confirm-default="{{themeT "theme.common.confirm_default" "确认执行该操作？"}}">
+<button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="{{themeT "theme.common.toggle_menu" "切换菜单"}}" aria-expanded="false"><span>☰</span></button>
+<div class="sidebar-overlay" id="sidebar-overlay"></div>
+<div class="site-wrapper">
+{{template "sidebar" .}}
+<div id="main">
+{{end}}

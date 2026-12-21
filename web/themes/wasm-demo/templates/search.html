@@ -1,0 +1,28 @@
+{{template "header" .}}
+<div id="content">
+<div class="page-header">
+<h1 class="page-title">{{if .kw}}{{themeT "theme.search.title_with_kw" (list .kw) "搜索：%s"}}{{else}}{{themeT "theme.search.title" "搜索"}}{{end}}</h1>
+<p class="page-description">{{themeT "theme.search.result_count" (list .total) "共找到 %s 篇文章"}}</p>
+</div>
+{{if not .posts}}<p class="empty-tip">{{themeT "theme.search.empty" "没有找到相关文章。"}}</p>{{end}}
+{{range $post := .posts}}
+{{$postUrl := url "post" (dict "slug" $post.Slug "id" $post.ID)}}
+{{doAction "post_card_before" $post "search"}}
+<article class="post-card">
+<h2 class="post-card-title">{{if $post.IsTop}}<span class="badge badge-seal">{{themeT "theme.common.top_badge" "置顶"}}</span> {{end}}<a href="{{$postUrl}}">{{$post.Title}}</a></h2>
+<div class="post-card-meta">
+{{if gt $post.Author.ID 0}}<a href="{{url "author" (dict "id" $post.Author.ID)}}">{{$post.Author.Nickname}}</a>{{else}}<span>{{$post.Author.Nickname}}</span>{{end}}
+<span class="meta-divider">·</span><span>{{themeDate $post.CreatedAt}}</span>
+</div>
+<p class="post-card-excerpt">{{if $post.Excerpt}}{{$post.Excerpt}}{{else}}{{excerptOf $post.Content}}{{end}}</p>
+<a class="post-card-readmore" href="{{$postUrl}}">{{themeT "theme.common.read_more" "继续阅读"}}</a>
+</article>
+{{doAction "post_card_after" $post "search"}}
+{{end}}
+{{if and .kw (or (gt .page 1) (lt .page .totalPages))}}
+<nav class="pagination">
+{{if gt .page 1}}<a class="page-link" href="{{url "search" (dict "q" .kw "page" (add .page -1))}}">« {{themeT "theme.common.page_prev" "上一页"}}</a>{{end}}
+{{if lt .page .totalPages}}<a class="page-link" href="{{url "search" (dict "q" .kw "page" (add .page 1))}}">{{themeT "theme.common.page_next" "下一页"}} »</a>{{end}}
+</nav>
+{{end}}
+{{template "footer" .}}

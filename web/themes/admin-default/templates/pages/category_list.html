@@ -1,0 +1,40 @@
+{{define "content"}}
+<div class="page-head"><div><h1>分类</h1></div></div>
+<div class="category-layout">
+<div class="card">
+<h3>{{if .editForm.id}}编辑分类{{else}}新建分类{{end}}</h3>
+<form method="post" action="{{adminURL "category/save"}}" class="layui-form v-form category-form">
+{{csrfField}}
+<input type="hidden" name="id" value="{{.editForm.id}}">
+<div class="layui-form-item"><label class="v-label" for="catName">名称</label><input class="layui-input" type="text" id="catName" name="name" maxlength="64" value="{{.editForm.name}}" required autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="catSlug">别名</label><input class="layui-input" type="text" id="catSlug" name="slug" maxlength="100" value="{{.editForm.slug}}" pattern="[a-z0-9\-]+" placeholder="小写字母、数字、连字符" required autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="catSort">排序</label><input class="layui-input" type="number" id="catSort" name="sort" value="{{.editForm.sort}}"></div>
+<div class="layui-form-item"><label class="v-label" for="catDesc">描述</label><input class="layui-input" type="text" id="catDesc" name="description" maxlength="255" value="{{.editForm.description}}" autocomplete="off"></div>
+<div class="form-actions"><button class="layui-btn" type="submit">{{if .editForm.id}}保存修改{{else}}创建分类{{end}}</button>{{if .editForm.id}}<a class="layui-btn layui-btn-primary" href="{{adminURL "category/list"}}">取消</a>{{end}}</div>
+</form>
+</div>
+<div class="card">
+<div class="table-wrap">
+<table class="layui-table" lay-skin="line">
+<thead><tr><th class="id-cell">#</th><th>名称</th><th>别名</th><th>描述</th><th>排序</th><th>文章</th><th style="width:160px">操作</th></tr></thead>
+<tbody>
+{{range .categories}}
+<tr>
+<td class="id-cell">{{.ID}}</td>
+<td><strong>{{.Name}}</strong></td>
+<td><code>{{.Slug}}</code></td>
+<td class="cell-wrap muted">{{if .Description}}{{.Description}}{{else}}—{{end}}</td>
+<td>{{.Sort}}</td>
+<td><span class="tag">{{.Count}} 篇</span></td>
+<td><div class="row-actions">
+<a class="layui-btn layui-btn-xs layui-btn-primary" href="{{adminURL "category/list"}}?id={{.ID}}"><i class="layui-icon layui-icon-edit"></i> 编辑</a>
+<form method="post" class="confirm-submit" data-confirm="删除该分类？仍有文章时会被拒绝。" action="{{adminURL "category/delete"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><button class="layui-btn layui-btn-xs layui-btn-danger" type="submit"><i class="layui-icon layui-icon-delete"></i> 删除</button></form>
+</div></td>
+</tr>
+{{else}}<tr><td colspan="7" class="table-empty"><i class="layui-icon layui-icon-tabs"></i>暂无分类</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+</div>
+</div>
+{{end}}

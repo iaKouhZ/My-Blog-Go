@@ -1,0 +1,9 @@
+{
+  "slug": "default",
+  "name": "My Blog Default",
+  "version": "1.0.0",
+  "type": "front",
+  "contract": "front-1",
+  "renderer": "default",
+  "client_render": false
+}

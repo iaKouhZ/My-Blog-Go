@@ -1,0 +1,40 @@
+{{define "content"}}
+<form method="post" action="{{adminURL "setting/nav_save"}}" class="layui-form admin-form">
+{{csrfField}}
+<input type="hidden" name="row_total" value="{{.total}}">
+<input type="hidden" name="nav_order" value="{{range $i, $row := .rows}}{{if $i}},{{end}}{{$row.Index}}{{end}}">
+<div class="page-head">
+<div><h1>导航设置</h1></div>
+<div class="page-actions"><button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i> 保存导航</button></div>
+</div>
+<div class="settings-layout">
+<div class="card settings-card">
+<h3>站点导航</h3>
+<div class="table-wrap">
+<table class="layui-table nav-table" lay-skin="line">
+<thead><tr><th style="width:76px">行</th><th style="width:66px">删除</th><th>标题</th><th>链接</th><th style="width:112px">父级行号</th></tr></thead>
+<tbody>
+{{range .rows}}
+<tr data-row="{{.Index}}" data-parent="{{.Parent}}">
+<td class="id-cell">{{.Index}}{{if eq .Parent -1}}<span class="nav-drag-handle" draggable="true" title="拖动排序" aria-label="拖动排序">⋮⋮</span>{{end}}</td>
+<td><input type="checkbox" name="{{printf "del_%d" .Index}}" value="1" lay-skin="primary"></td>
+<td><input class="layui-input" type="text" name="{{printf "title_%d" .Index}}" maxlength="32" value="{{.Title}}" autocomplete="off"></td>
+<td><input class="layui-input" type="text" name="{{printf "url_%d" .Index}}" maxlength="255" value="{{.URL}}" autocomplete="off"></td>
+<td><input class="layui-input" type="number" name="{{printf "parent_%d" .Index}}" value="{{.Parent}}" min="-1"></td>
+</tr>
+{{else}}<tr><td colspan="5" class="table-empty"><i class="layui-icon layui-icon-list"></i>暂无自定义导航</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+</div>
+<div class="card settings-card">
+<h3>新增导航项</h3>
+<div class="form-grid nav-grid">
+<div class="layui-form-item"><label class="v-label" for="newNavTitle">标题</label><input class="layui-input" type="text" id="newNavTitle" name="new_title" maxlength="32" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="newNavURL">链接</label><input class="layui-input" type="text" id="newNavURL" name="new_url" maxlength="255" placeholder="站内路径或 https:// 地址" autocomplete="off"></div>
+</div>
+{{if .rows}}<div class="muted">父级行号 -1 为顶层；链接留空可作为分组标题；拖动顶级项手柄可排序。</div>{{end}}
+</div>
+</div>
+</form>
+{{end}}

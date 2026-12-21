@@ -1,0 +1,33 @@
+{{define "content"}}
+<form method="post" action="{{adminURL "setting/site_save"}}" class="layui-form v-form admin-form">
+{{csrfField}}
+<div class="page-head">
+<div><h1>站点设置</h1></div>
+<div class="page-actions"><button class="layui-btn" type="submit"><i class="layui-icon layui-icon-ok"></i> 保存设置</button></div>
+</div>
+<div class="settings-layout">
+<div class="card settings-card">
+<h3>站点信息</h3>
+<div class="form-grid">
+<div class="layui-form-item"><label class="v-label" for="siteName">站点名称</label><input class="layui-input" type="text" id="siteName" name="site_name" maxlength="64" value="{{.opts.site_name}}" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="siteMotto">站点副标题</label><input class="layui-input" type="text" id="siteMotto" name="site_motto" maxlength="128" value="{{.opts.site_motto}}" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="siteDescription">SEO 描述</label><input class="layui-input" type="text" id="siteDescription" name="site_description" maxlength="255" value="{{.opts.site_description}}" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="siteKeywords">关键词</label><input class="layui-input" type="text" id="siteKeywords" name="site_keywords" maxlength="255" value="{{.opts.site_keywords}}" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="postsPerPage">每页文章数</label><input class="layui-input" type="number" id="postsPerPage" name="posts_per_page" min="1" max="50" value="{{.opts.posts_per_page}}"></div>
+<div class="layui-form-item"><label class="v-label" for="siteTimezone">时区</label><input class="layui-input" type="text" id="siteTimezone" name="timezone" maxlength="64" value="{{.opts.timezone}}" placeholder="Asia/Shanghai" autocomplete="off"></div>
+<div class="layui-form-item"><label class="v-label" for="adminLocale">后台语言</label><select id="adminLocale" name="admin_locale">{{range $code, $name := .langList}}<option value="{{$code}}"{{if eq $code $.opts.admin_locale}} selected{{end}}>{{$name}}</option>{{end}}</select></div>
+</div>
+</div>
+<div class="card settings-card">
+<h3>发布与访问</h3>
+<div class="switch-list">
+<div class="switch-item"><div class="switch-copy"><strong>文章审核</strong><small>非管理员提交的内容需审核后展示</small></div><input type="checkbox" name="post_audit" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.post_audit "1"}} checked{{end}}></div>
+<div class="switch-item"><div class="switch-copy"><strong>评论审核</strong><small>新评论经审核后公开展示</small></div><input type="checkbox" name="comment_audit" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.comment_audit "1"}} checked{{end}}></div>
+<div class="switch-item"><div class="switch-copy"><strong>关闭全站评论</strong><small>全站文章停止评论与相关操作</small></div><input type="checkbox" name="comments_closed" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.comments_closed "1"}} checked{{end}}></div>
+<div class="switch-item"><div class="switch-copy"><strong>伪静态链接</strong><small>使用简洁的文章与分类路径</small></div><input type="checkbox" name="rewrite_enabled" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.rewrite_enabled "1"}} checked{{end}}></div>
+<div class="switch-item"><div class="switch-copy"><strong>关闭公开注册</strong><small>仅管理员可创建新账号</small></div><input type="checkbox" name="register_disabled" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.register_disabled "1"}} checked{{end}}></div>
+</div>
+</div>
+</div>
+</form>
+{{end}}

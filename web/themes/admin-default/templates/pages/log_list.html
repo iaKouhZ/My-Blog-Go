@@ -1,0 +1,44 @@
+{{define "content"}}
+<div class="card">
+<div class="page-head">
+<div><h1>日志</h1><p class="page-caption">共 {{.total}} 条记录</p></div>
+<div class="page-actions">
+<form method="post" data-confirm-password action="{{adminURL "log/export"}}?category={{.fCategory}}&amp;result={{.fResult}}&amp;keyword={{urlquery .fKeyword}}&amp;from={{.fFrom}}&amp;to={{.fTo}}">
+{{csrfField}}<button class="layui-btn layui-btn-primary" type="submit"><i class="layui-icon layui-icon-export"></i> 导出 CSV</button>
+</form>
+</div>
+</div>
+<form method="get" action="{{adminURL "log/list"}}" class="layui-form filter-bar">
+<label class="filter-field"><span>类别</span><select name="category" lay-filter="logCategory">{{range .categories}}<option value="{{.}}"{{if eq . $.fCategory}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label class="filter-field"><span>结果</span><select name="result"><option value="all"{{if eq .fResult "all"}} selected{{end}}>全部</option><option value="success"{{if eq .fResult "success"}} selected{{end}}>成功</option><option value="fail"{{if eq .fResult "fail"}} selected{{end}}>失败</option></select></label>
+<label class="filter-field"><span>动作关键词</span><input class="layui-input" type="text" name="keyword" maxlength="64" value="{{.fKeyword}}" placeholder="如 post.save" autocomplete="off"></label>
+<label class="filter-field"><span>起始日期</span><input class="layui-input js-date" type="text" name="from" value="{{.fFrom}}" placeholder="选择日期" autocomplete="off"></label>
+<label class="filter-field"><span>结束日期</span><input class="layui-input js-date" type="text" name="to" value="{{.fTo}}" placeholder="选择日期" autocomplete="off"></label>
+<div class="filter-actions"><button class="layui-btn layui-btn-sm" type="submit"><i class="layui-icon layui-icon-search"></i> 查询</button><a class="layui-btn layui-btn-primary layui-btn-sm" href="{{adminURL "log/list"}}">重置</a></div>
+</form>
+<div class="table-wrap">
+<table class="layui-table" lay-skin="line">
+<thead><tr><th class="id-cell">#</th><th>时间</th><th>用户</th><th>类别 / 动作</th><th>结果</th><th>IP</th><th>详情</th></tr></thead>
+<tbody>
+{{range .logs}}
+<tr>
+<td class="id-cell">{{.ID}}</td>
+<td class="nowrap muted">{{formatDateTime .CreatedAt}}</td>
+<td class="nowrap">{{.UserID}} <span class="muted">{{.Role}}</span></td>
+<td><span class="tag">{{.Category}}</span> {{.Action}}</td>
+<td><span class="status-pill {{if eq .Result "fail"}}status-fail{{else}}status-success{{end}}">{{statusLabel .Result}}</span></td>
+<td class="nowrap muted">{{.IP}}</td>
+<td class="detail-cell">{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td>
+</tr>
+{{else}}<tr><td colspan="7" class="table-empty"><i class="layui-icon layui-icon-log"></i>暂无日志</td></tr>{{end}}
+</tbody>
+</table>
+</div>
+<div class="table-footer"><span>共 {{.total}} 条记录</span>
+<div class="pager">
+{{if gt .page 1}}<a href="{{adminURL "log/list"}}?category={{.fCategory}}&amp;result={{.fResult}}&amp;keyword={{urlquery .fKeyword}}&amp;from={{.fFrom}}&amp;to={{.fTo}}&amp;page={{add .page -1}}">上一页</a>{{else}}<span class="disabled">上一页</span>{{end}}
+<span class="current">{{.page}} / {{.totalPages}}</span>
+{{if lt .page .totalPages}}<a href="{{adminURL "log/list"}}?category={{.fCategory}}&amp;result={{.fResult}}&amp;keyword={{urlquery .fKeyword}}&amp;from={{.fFrom}}&amp;to={{.fTo}}&amp;page={{add .page 1}}">下一页</a>{{else}}<span class="disabled">下一页</span>{{end}}
+</div></div>
+</div>
+{{end}}

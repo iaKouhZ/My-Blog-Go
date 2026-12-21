@@ -1,0 +1,9 @@
+[package]
+name = "myblog-wasm-sdk"
+version = "1.1.0"
+edition = "2021"
+license = "MIT"
+description = "My-Blog L3 Wasm / theme-renderer JSON-over-linear-memory ABI v1 SDK for Rust"
+
+[lib]
+path = "src/lib.rs"

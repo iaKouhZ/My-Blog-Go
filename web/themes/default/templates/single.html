@@ -1,0 +1,83 @@
+{{template "header" .}}
+<div id="content">
+{{range .flash}}<div class="{{if eq .Type "success"}}form-ok{{else}}form-error{{end}}">{{.Text}}</div>{{end}}
+<div class="article-toolbar">
+<button type="button" class="toolbar-btn" id="btn-back" data-home="{{url "home"}}" title="{{themeT "theme.common.back" "返回上一页"}}" aria-label="{{themeT "theme.common.back" "返回上一页"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+<div class="toolbar-spacer"></div>
+<button type="button" class="toolbar-btn" id="btn-toc" title="{{themeT "theme.common.toc" "文章目录"}}" aria-label="{{themeT "theme.common.toc" "文章目录"}}" data-toc-label="{{themeT "theme.common.toc" "文章目录"}}" data-toc-title="{{themeT "theme.common.toc_short" "目录"}}" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></button>
+<button type="button" class="toolbar-btn" id="btn-font-decrease" title="{{themeT "theme.common.font_decrease" "缩小字号"}}" aria-label="{{themeT "theme.common.font_decrease" "缩小字号"}}"><span class="font-btn-inner">A</span><span class="font-btn-inner-small">A</span></button>
+<button type="button" class="toolbar-btn" id="btn-font-increase" title="{{themeT "theme.common.font_increase" "放大字号"}}" aria-label="{{themeT "theme.common.font_increase" "放大字号"}}"><span class="font-btn-inner">A</span><span class="font-btn-inner-large">A</span></button>
+<button type="button" class="toolbar-btn" id="btn-print" title="{{themeT "theme.common.print_article" "打印文章"}}" aria-label="{{themeT "theme.common.print_article" "打印文章"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button>
+</div>
+<div class="reading-progress" id="reading-progress"><span class="reading-progress-bar" id="reading-progress-bar"></span></div>
+<div class="toc-overlay" id="toc-overlay"></div>
+<article>
+<header class="article-header">
+<h1 class="article-title">{{.post.Title}}</h1>
+<div class="article-meta">
+{{if gt .post.Author.ID 0}}<a href="{{url "author" (dict "id" .post.Author.ID)}}">{{.post.Author.Nickname}}</a>{{else}}<span>{{.post.Author.Nickname}}</span>{{end}}
+<span class="meta-divider">·</span><span>{{themeDate .post.CreatedAt}}</span>
+{{with .post.Category}}<span class="meta-divider">·</span><a href="{{url "category" (dict "slug" .Slug)}}">{{.Name}}</a>{{end}}
+<span class="meta-divider">·</span><span>{{themeT "theme.common.read_count" (list .post.Views) "阅读 %s"}}</span>
+{{if ne .post.Status "published"}}<span class="badge">{{themeT "theme.post.unpublished_preview" "未发布预览"}}</span>{{end}}
+</div>
+</header>
+<div class="article-content{{if eq (themeSetting "first_letter" "1") "1"}} drop-cap{{end}}" id="article-content">{{renderContent .post.Content}}</div>
+</article>
+{{doAction "single_content_after" .post}}
+{{if index .commentArea "list"}}
+{{doAction "comments_before" .post}}
+<section class="comments-area" id="comments">
+<h2 class="comments-title">{{themeT "theme.comment.title" (list .commentTotal) "评论 (%s)"}}</h2>
+{{if not .comments}}<p class="empty-tip">{{themeT "theme.comment.empty" "还没有评论，来抢沙发吧。"}}</p>{{end}}
+<ul class="comment-list">
+{{range .commentThreads}}
+{{template "commentItem" (dict "c" .Comment "root" $ "editId" $.editCommentId "actions" (index $.commentArea "actions"))}}
+{{if .Children}}<ul class="children">
+{{range .Children}}{{template "commentItem" (dict "c" . "root" $ "editId" $.editCommentId "actions" (index $.commentArea "actions"))}}{{end}}
+</ul>{{end}}
+{{end}}
+</ul>
+{{paginate .commentPage .commentTotalPages "post" (dict "id" .post.ID "slug" .post.Slug)}}
+{{if index .commentArea "form"}}
+<h3 class="comments-title">{{themeT "theme.comment.form_title" "发表评论"}}</h3>
+{{if .loggedIn}}
+<form class="comment-form" method="post" action="{{url "comment_save"}}">
+{{csrfField}}
+<input type="hidden" name="post_id" value="{{.post.ID}}">
+<input type="hidden" name="redirect" value="{{url "post" (dict "slug" .post.Slug "id" .post.ID)}}">
+<p><textarea name="content" required maxlength="2000" placeholder="{{themeT "theme.comment.placeholder" "写下你的想法……"}}"></textarea></p>
+<p><button class="submit" type="submit">{{themeT "theme.comment.submit" "发表评论"}}</button></p>
+</form>
+{{else}}
+<p class="form-hint">{{themeT "theme.comment.login_to_comment" "请先登录后发表评论"}} <a href="{{url "login"}}">{{themeT "theme.comment.login_link" "登录"}}</a></p>
+{{end}}
+{{else}}
+<p class="empty-tip">{{themeT "theme.comment.closed" "评论已关闭"}}</p>
+{{end}}
+</section>
+{{doAction "comments_after" .post}}
+{{end}}
+{{template "footer" .}}
+
+{{define "commentItem"}}
+<li class="comment" id="comment-{{.c.ID}}">
+<div class="comment-author"><img class="avatar" src="{{avatarURL .c.Author.Avatar}}" alt=""><span>{{.c.Author.Nickname}}</span>{{if eq .c.Status "pending"}}<span class="badge">{{themeT "theme.comment.pending_badge" "待审核"}}</span>{{end}}</div>
+<div class="comment-meta">{{themeDate .c.CreatedAt}}</div>
+{{if and .root.loggedIn (eq .c.UserID .root.currentUser.ID)}}
+  {{if and (eq .editId .c.ID) .actions}}
+  <div class="comment-content"><form class="comment-edit-form" method="post" action="{{url "comment_update"}}">{{csrfField}}<input type="hidden" name="comment_id" value="{{.c.ID}}"><textarea name="content" maxlength="2000" required>{{.c.Content}}</textarea><div class="edit-actions"><button class="submit" type="submit">{{themeT "theme.comment.save" "保存"}}</button><a class="comment-action-link" href="{{url "post" (dict "id" .root.post.ID "slug" .root.post.Slug "comment_page" .root.commentPage)}}#comment-{{.c.ID}}">{{themeT "theme.comment.cancel" "取消"}}</a></div></form></div>
+  {{else}}
+  <div class="comment-content">{{nl2br .c.Content}}</div>
+  {{if .actions}}
+  <div class="comment-actions">
+  <a class="comment-action-link" href="{{url "post" (dict "id" .root.post.ID "slug" .root.post.Slug "comment_page" .root.commentPage "edit_comment" .c.ID)}}#comment-{{.c.ID}}">{{themeT "theme.comment.edit" "编辑"}}</a>
+  <form class="comment-delete-form confirm-submit" data-confirm="{{themeT "theme.comment.delete_confirm" "确定删除这条评论吗？"}}" method="post" action="{{url "comment_delete"}}">{{csrfField}}<input type="hidden" name="comment_id" value="{{.c.ID}}"><button class="comment-action-btn danger" type="submit">{{themeT "theme.comment.delete" "删除"}}</button></form>
+  </div>
+  {{end}}
+  {{end}}
+{{else}}
+<div class="comment-content">{{nl2br .c.Content}}</div>
+{{end}}
+</li>
+{{end}}

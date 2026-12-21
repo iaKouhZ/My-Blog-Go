@@ -1,0 +1,46 @@
+{{template "header" .}}
+<div id="content">
+<div class="auth-site-name"><a href="{{url "home"}}">{{.site.name}}</a></div>
+<div class="auth-card">
+<h1>{{themeT "theme.auth.forgot_title" "找回密码"}}</h1>
+{{if .info}}<div class="form-ok">{{.info}}</div>{{end}}
+{{if .error}}<div class="form-error">{{.error}}</div>{{end}}
+{{if or .emailEnabled .smsEnabled}}
+<form class="auth-form" method="post" action="{{url "forgot"}}" data-pwd-check data-account="#forgotAccount">
+{{csrfField}}
+<p><label>{{themeT "theme.auth.account" "账号"}}</label><input type="text" name="account" id="forgotAccount" value="{{.account}}" required></p>
+<div class="form-hint">{{themeT "theme.auth.forgot_hint" "请填写用户名或邮箱，验证码将发送至账号绑定的邮箱或手机。"}}</div>
+<p><label>{{themeT "theme.auth.code" "验证码"}}</label><span class="verify-row"><input type="text" name="code" maxlength="6" required><button type="button" class="btn-small" id="sendResetCode" data-scene="reset" data-channel="{{if .smsEnabled}}sms{{else}}email{{end}}" data-target="#forgotAccount">{{themeT "theme.auth.send_code" "发送验证码"}}</button></span></p>
+<p><label>{{themeT "theme.auth.new_password_label" "新密码"}}</label><input type="password" name="new_password" required minlength="8" maxlength="64"></p>
+<p><label>{{themeT "theme.auth.confirm_new_password" "确认新密码"}}</label><input type="password" name="new_password2" required minlength="8" maxlength="64"><span class="pwd-match" aria-live="polite"></span></p>
+<p class="form-actions"><button class="submit" type="submit">{{themeT "theme.auth.reset_submit" "重置密码"}}</button></p>
+</form>
+{{else}}
+<p class="form-hint">{{themeT "theme.auth.no_provider" "站点暂未启用验证码发送渠道，请联系管理员重置密码。"}}</p>
+{{end}}
+{{doAction "auth_form_footer" "forgot"}}
+<div class="auth-links"><a href="{{url "login"}}">{{themeT "theme.auth.back_login" "返回登录"}}</a></div>
+</div>
+<script>
+window.CB_VERIFY = {
+ url: {{jsonScript (url "verify_send")}},
+ csrf: {{jsonScript .csrfToken}},
+ msg: {{jsonScript (dict
+   "fill_target" (themeT "theme.js.verify_fill_target" "请先填写接收目标")
+   "network_error" (themeT "theme.js.verify_network_error" "网络错误，请稍后再试")
+   "retry_in" (themeT "theme.js.verify_retry_in" "%s 秒后可重新发送")
+   "send" (themeT "theme.js.verify_send" "发送验证码"))}}
+};
+window.CB_PWD_LANG = {{jsonScript (dict
+ "need" (themeT "theme.js.pwd_need" "请设置新密码")
+ "len" (themeT "theme.js.pwd_len" "密码必须为 8-64 位")
+ "classes" (themeT "theme.js.pwd_classes" "密码须包含四类字符中至少三类")
+ "contain_name" (themeT "theme.js.pwd_contain_name" "密码不能包含用户名")
+ "match_ok" (themeT "theme.js.pwd_match_ok" "两次密码一致")
+ "mismatch_live" (themeT "theme.js.pwd_mismatch_live" "两次密码不一致")
+ "repeat" (themeT "theme.js.pwd_repeat" "请再次输入新密码")
+ "mismatch" (themeT "theme.js.pwd_mismatch" "两次输入的新密码不一致"))}};
+</script>
+<script src="{{asset "front/verify.js"}}"></script>
+<script src="{{asset "front/password_check.js"}}"></script>
+{{template "footer" .}}

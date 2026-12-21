@@ -1,0 +1,7 @@
+{{template "header" .}}
+<div id="content"><div class="error-content">
+<div class="error-code">404</div>
+<p class="error-message">{{themeT "theme.notfound.message" "您访问的页面不存在"}}</p>
+<p><a class="post-card-readmore" href="{{url "home"}}">{{themeT "theme.notfound.back_home" "返回首页"}}</a></p>
+</div>
+{{template "footer" .}}

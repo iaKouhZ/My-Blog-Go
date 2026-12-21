@@ -1,0 +1,112 @@
+{{define "content"}}
+<div class="page-head">
+<div><h1>插件</h1></div>
+<div class="page-actions"><span class="tag {{if .signatureRequired}}ok{{else}}warn{{end}}">仅签名包 · {{if .signatureRequired}}开启{{else}}关闭{{end}}</span></div>
+</div>
+<div class="card upload-card">
+<h3>安装插件包</h3>
+<form method="post" action="{{adminURL "plugin/upload"}}" enctype="multipart/form-data" data-confirm-password>
+{{csrfField}}
+<label class="upload-drop" for="pluginZip"><i class="layui-icon layui-icon-upload"></i><span><strong>选择插件压缩包</strong><small>ZIP · 最大 {{.uploadLimitMB}} MB</small></span><input class="file-native js-file-input" type="file" id="pluginZip" name="plugin_zip" accept=".zip" required><span class="ui-file-name" data-empty="未选择文件">未选择文件</span></label>
+<button class="layui-btn" type="submit"><i class="layui-icon layui-icon-upload"></i> 上传插件</button>
+</form>
+</div>
+<div class="plugin-grid">
+{{range $p := .plugins}}
+{{$info := index $.mediaApproval $p.Slug}}
+{{$sig := index $.signatures $p.Slug}}
+{{$wg := index $.wasmGrants $p.Slug}}
+{{$sigBlocked := and (eq $p.Runtime "L3") (or (and $sig.Present (not $sig.Valid)) (and $.signatureRequired (not $sig.Valid)))}}
+{{$wasmNeedsReauth := and (eq $p.Runtime "L3") $wg.Valid (or (not $wg.Approved) (and (gt (len $wg.Declared.ExtMedia) 0) (eq (len $wg.Selected.ExtMedia) 0)))}}
+{{$needsReauth := or (and $info.Valid (not $info.Approved)) $wasmNeedsReauth}}
+<div class="plugin-card{{if $p.Active}} is-active{{end}}">
+<div class="plugin-head"><div>
+<h2 class="plugin-title">{{$p.Name}}<span class="tag {{if $p.Active}}ok{{else}}warn{{end}}">{{if $p.Active}}已启用{{else}}已禁用{{end}}</span><span class="tag info">{{$p.Runtime}}</span>{{if $p.Builtin}}<span class="tag">内置</span>{{end}}</h2>
+<p class="plugin-meta">{{$p.Slug}} · v{{$p.Version}}{{if $p.Author}} · {{$p.Author}}{{end}}</p>
+</div></div>
+{{if $p.Description}}<p class="plugin-desc">{{$p.Description}}</p>{{end}}
+{{if eq $p.Runtime "L3"}}
+<div class="signature-line"><span>签名</span>
+{{if $sig.Valid}}<span class="tag ok">Ed25519 有效</span><code>{{printf "%.16s" $sig.KeyID}}…</code>
+{{else if $sig.Present}}<span class="tag red">无效 · {{$sig.Reason}}</span>
+{{else}}<span class="tag warn">未签名</span>{{end}}
+</div>
+{{end}}
+{{if not $p.Active}}
+<form method="post" action="{{adminURL "plugin/activate"}}" class="layui-form admin-form plugin-form" data-confirm-password>
+{{csrfField}}
+<input type="hidden" name="slug" value="{{$p.Slug}}">
+<input type="hidden" name="img_token" value="{{$info.Token}}">
+<div class="plugin-section">
+{{if or $info.Hosts $info.Selected}}
+<div class="layui-form-item"><label class="layui-form-label">页面图片主机</label><div class="layui-input-block">{{if $info.Hosts}}<div class="signature-line"><span>声明</span><span>{{join $info.Hosts ", "}}</span></div>{{end}}<textarea class="layui-textarea" name="img_hosts_text" rows="2" maxlength="12001" placeholder="可选主机子集">{{join $info.Selected ","}}</textarea></div></div>
+{{end}}
+{{if eq $p.Runtime "L3"}}
+{{if $wg.Valid}}
+<input type="hidden" name="cap_token" value="{{$wg.Token}}">
+{{if or $wg.Declared.Storage $wg.Declared.Clock $wg.Declared.HTTPFetch $wg.Declared.ExtMedia}}
+<div class="approval-box">
+<h3>能力授权 {{if $wg.Approved}}<span class="tag ok">已确认</span>{{end}}</h3>
+<div class="signature-line"><span>清单摘要</span><code>{{printf "%.20s" $wg.Digest}}…</code></div>
+<div class="capability-list">
+{{if $wg.Declared.Storage}}<div class="capability-item"><input type="checkbox" name="cap_storage" value="1" title="专属存储 · plugin_data，约 0.004 MB/键" lay-skin="primary"{{if $wg.Selected.Storage}} checked{{end}}></div>{{end}}
+{{if $wg.Declared.Clock}}<div class="capability-item"><input type="checkbox" name="cap_clock" value="1" title="只读时钟 · Unix 秒" lay-skin="primary"{{if $wg.Selected.Clock}} checked{{end}}></div>{{end}}
+{{if $wg.Declared.HTTPFetch}}<div class="layui-form-item"><label class="layui-form-label">网络访问 · {{join $wg.Declared.HTTPFetch ", "}}</label><div class="layui-input-block"><textarea class="layui-textarea" name="cap_http_hosts" rows="2" maxlength="12000" placeholder="填写授权主机，留空禁止">{{join $wg.Selected.HTTPFetch ","}}</textarea></div></div>{{end}}
+{{if $wg.Declared.ExtMedia}}<div class="layui-form-item"><label class="layui-form-label">外链图片 · {{join $wg.Declared.ExtMedia ", "}}</label><div class="layui-input-block"><textarea class="layui-textarea" name="cap_ext_hosts" rows="2" maxlength="12000" placeholder="填写授权主机，留空禁止">{{join $wg.Selected.ExtMedia ","}}</textarea></div></div>{{end}}
+</div>
+</div>
+{{end}}
+{{else}}<div class="info-banner danger"><i class="layui-icon layui-icon-close-fill"></i><span>插件清单无效，无法授权。</span></div>{{end}}
+{{end}}
+<input type="hidden" name="img_confirm" value="1">
+</div>
+<button class="layui-btn layui-btn-sm{{if $sigBlocked}} layui-btn-disabled{{end}}" type="submit"{{if $sigBlocked}} disabled{{end}}><i class="layui-icon layui-icon-ok"></i> 一键授权并启用</button>
+</form>
+{{else}}
+{{if $needsReauth}}
+<form method="post" action="{{adminURL "plugin/activate"}}" class="layui-form admin-form plugin-form" data-confirm-password>
+{{csrfField}}
+<input type="hidden" name="slug" value="{{$p.Slug}}">
+<input type="hidden" name="img_token" value="{{$info.Token}}">
+<div class="plugin-section">
+{{if and $info.Valid (or $info.Hosts $info.Selected)}}
+<div class="layui-form-item"><label class="layui-form-label">页面图片主机</label><div class="layui-input-block">{{if $info.Hosts}}<div class="signature-line"><span>声明</span><span>{{join $info.Hosts ", "}}</span></div>{{end}}<textarea class="layui-textarea" name="img_hosts_text" rows="2" maxlength="12001" placeholder="可选主机子集">{{join $info.Selected ","}}</textarea></div></div>
+{{end}}
+{{if and (eq $p.Runtime "L3") $wg.Valid}}
+<input type="hidden" name="cap_token" value="{{$wg.Token}}">
+{{if or $wg.Declared.Storage $wg.Declared.Clock $wg.Declared.HTTPFetch $wg.Declared.ExtMedia}}
+<div class="approval-box">
+<h3>能力授权 {{if $wg.Approved}}<span class="tag ok">已确认</span>{{else}}<span class="tag warn">待确认</span>{{end}}</h3>
+<div class="signature-line"><span>清单摘要</span><code>{{printf "%.20s" $wg.Digest}}…</code></div>
+<div class="capability-list">
+{{if $wg.Declared.Storage}}<div class="capability-item"><input type="checkbox" name="cap_storage" value="1" title="专属存储 · plugin_data，约 0.004 MB/键" lay-skin="primary" checked></div>{{end}}
+{{if $wg.Declared.Clock}}<div class="capability-item"><input type="checkbox" name="cap_clock" value="1" title="只读时钟 · Unix 秒" lay-skin="primary" checked></div>{{end}}
+{{if $wg.Declared.HTTPFetch}}<div class="layui-form-item"><label class="layui-form-label">网络访问 · {{join $wg.Declared.HTTPFetch ", "}}</label><div class="layui-input-block"><textarea class="layui-textarea" name="cap_http_hosts" rows="2" maxlength="12000" placeholder="填写授权主机，留空禁止">{{join $wg.Declared.HTTPFetch ","}}</textarea></div></div>{{end}}
+{{if $wg.Declared.ExtMedia}}<div class="layui-form-item"><label class="layui-form-label">外链图片 · {{join $wg.Declared.ExtMedia ", "}}</label><div class="layui-input-block"><textarea class="layui-textarea" name="cap_ext_hosts" rows="2" maxlength="12000" placeholder="填写授权主机，留空禁止">{{join $wg.Declared.ExtMedia ","}}</textarea></div></div>{{end}}
+</div>
+</div>
+{{end}}
+{{end}}
+<input type="hidden" name="img_confirm" value="1">
+</div>
+<button class="layui-btn layui-btn-sm{{if $sigBlocked}} layui-btn-disabled{{end}}" type="submit"{{if $sigBlocked}} disabled{{end}}><i class="layui-icon layui-icon-ok"></i> 一键授权</button>
+</form>
+{{end}}
+{{end}}
+{{if or $p.Active (not $p.Builtin)}}
+<div class="plugin-actions">
+{{if $p.Active}}<form method="post" action="{{adminURL "plugin/deactivate"}}">{{csrfField}}<input type="hidden" name="slug" value="{{$p.Slug}}"><button class="layui-btn layui-btn-primary layui-btn-sm" type="submit">禁用</button></form>
+{{if $p.HasSettings}}<a class="layui-btn layui-btn-sm" href="{{adminURL "plugin/page"}}?slug={{$p.Slug}}"><i class="layui-icon layui-icon-set"></i> 设置</a>{{end}}{{end}}
+{{if not $p.Builtin}}<form method="post" data-confirm-password action="{{adminURL "plugin/uninstall"}}">{{csrfField}}<input type="hidden" name="slug" value="{{$p.Slug}}"><button class="btn-link danger" type="submit"><i class="layui-icon layui-icon-delete"></i> 卸载</button></form>{{end}}
+</div>
+{{end}}
+</div>
+{{else}}<div class="card"><div class="empty-state"><i class="layui-icon layui-icon-app"></i>暂无插件</div></div>{{end}}
+</div>
+{{if .orphans}}
+<div class="card">
+<h3>待清理数据</h3>
+{{range .orphans}}<div class="orphan-row"><span class="tag">{{.}}</span><form method="post" data-confirm-password action="{{adminURL "plugin/cleanup_orphan"}}">{{csrfField}}<input type="hidden" name="slug" value="{{.}}"><button class="btn-link danger" type="submit">清理数据</button></form></div>{{end}}
+</div>
+{{end}}
+{{end}}

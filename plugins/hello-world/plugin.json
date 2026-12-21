@@ -1,0 +1,10 @@
+{
+  "slug": "hello-world",
+  "name": "Hello World (Lua)",
+  "version": "1.0.0",
+  "description": "L2 沙箱示例：在页脚输出经 HTML 转义的问候语",
+  "hooks": ["front_footer"],
+  "default_options": {
+    "greeting": "来自 Lua 沙箱的问候"
+  }
+}

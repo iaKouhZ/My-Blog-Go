@@ -1,0 +1,10 @@
+{{template "header" .}}
+<div id="content">
+{{range .flash}}<div class="{{if eq .Type "success"}}form-ok{{else}}form-error{{end}}">{{.Text}}</div>{{end}}
+<article class="plugin-page" data-plugin="{{.pluginSlug}}">
+<header class="article-header"><h1 class="article-title">{{.pluginTitle}}</h1></header>
+<div class="article-content plugin-page-content" id="plugin-page-content">
+{{if .pluginHtml}}{{.pluginHtml}}{{else}}<p class="empty-tip">{{themeT "theme.common.plugin_unavailable" "插件内容暂时不可用，请稍后再试。"}}</p>{{end}}
+</div>
+</article>
+{{template "footer" .}}

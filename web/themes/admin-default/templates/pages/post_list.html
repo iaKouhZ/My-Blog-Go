@@ -1,0 +1,63 @@
+{{define "content"}}
+<div class="card">
+<div class="page-head">
+<div><h1>文章</h1></div>
+<div class="page-actions"><a class="layui-btn" href="{{adminURL "post/edit"}}"><i class="layui-icon layui-icon-addition"></i> 新建内容</a></div>
+</div>
+<div class="layui-tab layui-tab-brief">
+<ul class="layui-tab-title">
+<li class="{{if eq .status "all"}}layui-this{{end}}"><a href="{{adminURL "post/list"}}?type={{.type}}">全部</a></li>
+<li class="{{if eq .status "published"}}layui-this{{end}}"><a href="{{adminURL "post/list"}}?status=published&amp;type={{.type}}">已发布</a></li>
+<li class="{{if eq .status "pending"}}layui-this{{end}}"><a href="{{adminURL "post/list"}}?status=pending&amp;type={{.type}}">待审核</a></li>
+<li class="{{if eq .status "draft"}}layui-this{{end}}"><a href="{{adminURL "post/list"}}?status=draft&amp;type={{.type}}">草稿</a></li>
+<li class="{{if eq .status "trash"}}layui-this{{end}}"><a href="{{adminURL "post/list"}}?status=trash&amp;type={{.type}}">回收站</a></li>
+</ul>
+</div>
+<div class="toolbar-row">
+<a class="layui-btn layui-btn-sm{{if ne .type "all"}} layui-btn-primary{{end}}" href="{{adminURL "post/list"}}?status={{.status}}">全部类型</a>
+<a class="layui-btn layui-btn-sm{{if ne .type "post"}} layui-btn-primary{{end}}" href="{{adminURL "post/list"}}?status={{.status}}&amp;type=post">文章</a>
+<a class="layui-btn layui-btn-sm{{if ne .type "page"}} layui-btn-primary{{end}}" href="{{adminURL "post/list"}}?status={{.status}}&amp;type=page">独立页面</a>
+<span class="muted push-right">共 {{.total}} 条</span>
+</div>
+<div class="table-wrap">
+<table class="layui-table" lay-skin="line">
+<thead><tr><th class="id-cell">#</th><th>标题</th><th>作者</th><th>分类</th><th>状态</th><th>浏览</th><th>更新时间</th><th style="width:280px">操作</th></tr></thead>
+<tbody>
+{{range $post := .posts}}
+<tr>
+<td class="id-cell">{{.ID}}</td>
+<td class="title-cell"><a href="{{adminURL "post/edit"}}?id={{.ID}}">{{.Title}}</a>{{if .IsPage}} <span class="tag info">页面</span>{{end}}{{if .IsTop}} <span class="tag warn">置顶</span>{{end}}{{doAction "post_list_row_actions" .}}</td>
+<td class="nowrap">{{with .Author}}{{.Nickname}}{{else}}<span class="muted">—</span>{{end}}</td>
+<td class="nowrap">{{with .Category}}{{.Name}}{{else}}<span class="muted">未分类</span>{{end}}</td>
+<td><span class="status-pill status-{{.Status}}">{{statusLabel .Status}}</span></td>
+<td class="nowrap">{{.Views}}</td>
+<td class="nowrap muted">{{formatDateTime .UpdatedAt}}</td>
+<td><div class="row-actions">
+<a class="layui-btn layui-btn-xs" href="{{adminURL "post/edit"}}?id={{.ID}}">编辑</a>
+{{if and .IsTop (ne .Status "trash")}}<form method="post" action="{{adminURL "post/top"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="post/list?status={{$.status}}&amp;type={{$.type}}&amp;page={{$.page}}"><input type="hidden" name="status" value="{{$.status}}"><input type="hidden" name="type" value="{{$.type}}"><button class="layui-btn layui-btn-xs layui-btn-primary" type="submit">取消置顶</button></form>{{else if and (not .IsPage) (eq .Status "published")}}<form method="post" action="{{adminURL "post/top"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="post/list?status={{$.status}}&amp;type={{$.type}}&amp;page={{$.page}}"><input type="hidden" name="status" value="{{$.status}}"><input type="hidden" name="type" value="{{$.type}}"><button class="layui-btn layui-btn-xs layui-btn-primary" type="submit">置顶</button></form>{{end}}
+{{if eq .Status "pending"}}
+<form method="post" action="{{adminURL "post/audit"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="post/list?status={{$.status}}&amp;type={{$.type}}&amp;page={{$.page}}"><input type="hidden" name="decision" value="approve"><button class="layui-btn layui-btn-xs layui-btn-normal" type="submit">通过</button></form>
+<form method="post" action="{{adminURL "post/audit"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="post/list?status={{$.status}}&amp;type={{$.type}}&amp;page={{$.page}}"><input type="hidden" name="decision" value="reject"><button class="layui-btn layui-btn-xs layui-btn-primary" type="submit">驳回</button></form>
+{{end}}
+{{if eq .Status "trash"}}
+<form method="post" action="{{adminURL "post/restore"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="post/list?status={{$.status}}&amp;type={{$.type}}&amp;page={{$.page}}"><button class="layui-btn layui-btn-xs layui-btn-primary" type="submit">恢复</button></form>
+<form method="post" class="confirm-submit" data-confirm="彻底删除后将无法恢复，确认继续？" action="{{adminURL "post/destroy"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="post/list?status={{$.status}}&amp;type={{$.type}}&amp;page={{$.page}}"><button class="layui-btn layui-btn-xs layui-btn-danger" type="submit">彻底删除</button></form>
+{{else}}
+<form method="post" class="confirm-submit" data-confirm="移入回收站？" action="{{adminURL "post/delete"}}">{{csrfField}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="post/list?status={{$.status}}&amp;type={{$.type}}&amp;page={{$.page}}"><button class="layui-btn layui-btn-xs layui-btn-danger" type="submit">删除</button></form>
+{{end}}
+</div></td>
+</tr>
+{{else}}
+<tr><td colspan="8" class="table-empty"><i class="layui-icon layui-icon-file"></i>暂无内容</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+<div class="table-footer"><span>共 {{.total}} 条</span>
+<div class="pager">
+{{if gt .page 1}}<a href="{{adminURL "post/list"}}?status={{.status}}&amp;type={{.type}}&amp;page={{add .page -1}}">上一页</a>{{else}}<span class="disabled">上一页</span>{{end}}
+<span class="current">{{.page}} / {{.totalPages}}</span>
+{{if lt .page .totalPages}}<a href="{{adminURL "post/list"}}?status={{.status}}&amp;type={{.type}}&amp;page={{add .page 1}}">下一页</a>{{else}}<span class="disabled">下一页</span>{{end}}
+</div></div>
+</div>
+{{end}}

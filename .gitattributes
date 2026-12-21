@@ -1,0 +1,4 @@
+plugins/hello-world-wasm/** -text
+plugins/hello-world-tinygo/** -text
+plugins/hello-world-rust/** -text
+web/themes/wasm-demo/** -text

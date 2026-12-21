@@ -1,0 +1,68 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="{{if eq .locale "en-US"}}en{{else}}zh-CN{{end}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{.pageTitle}}</title>
+<link rel="icon" type="image/svg+xml" href="{{asset "favicon.svg"}}">
+{{adminSecurityHead}}
+<link rel="stylesheet" href="{{asset "vendor/layui/css/layui.css"}}">
+<link id="cbVditorCss" rel="stylesheet" href="{{asset "vendor/vditor/dist/index.css"}}">
+<link rel="stylesheet" href="{{themeAsset "admin.css"}}">
+<script src="{{themeAsset "admin-init.js"}}"></script>
+</head>
+<body class="layui-layout-body">
+<div class="layui-layout layui-layout-admin">
+<header class="layui-header admin-header">
+<div class="top-left">
+<button type="button" class="side-toggle" id="admin-side-toggle" aria-label="切换导航菜单" aria-expanded="false"><i class="layui-icon layui-icon-spread-left"></i></button>
+<div class="top-title">{{.title}}</div>
+</div>
+<div class="admin-top-right">
+<a class="admin-top-link" href="{{url "home"}}" target="_blank" rel="noopener"><i class="layui-icon layui-icon-website"></i><span>访问站点</span></a>
+<div class="admin-user">
+<button class="admin-user-trigger" id="adminUserTrigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="adminUserMenu">
+<span class="admin-user-name">{{.currentUser.DisplayName}}</span>
+<span class="top-role">（{{statusLabel .currentUser.Role}}）</span>
+<i class="layui-icon layui-icon-down"></i>
+</button>
+<div class="admin-user-menu" id="adminUserMenu" hidden>
+<a href="{{adminURL "profile"}}"><i class="layui-icon layui-icon-username"></i><span>个人资料</span></a>
+<a href="{{adminURL "profile/password"}}"><i class="layui-icon layui-icon-password"></i><span>修改密码</span></a>
+<a href="{{url "home"}}" target="_blank" rel="noopener"><i class="layui-icon layui-icon-website"></i><span>访问站点</span></a>
+<form method="post" action="{{adminURL "auth/logout"}}">{{csrfField}}<button type="submit" class="logout-btn"><i class="layui-icon layui-icon-logout"></i><span>退出登录</span></button></form>
+</div>
+</div>
+</div>
+</header>
+<aside class="layui-side admin-side" id="admin-side" aria-label="管理导航">
+<div class="side-brand">{{.site.name}}<span>管理后台</span></div>
+<div class="side-scroll">
+<ul class="layui-nav layui-nav-tree admin-nav-tree" lay-filter="adminNav" lay-shrink="all">
+{{range .menuGroups}}
+<li class="admin-nav-caption-item"><span class="admin-nav-caption">{{.name}}</span></li>
+{{range .items}}<li class="layui-nav-item{{if .active}} layui-this{{end}}"><a href="{{adminURL .m}}"><i class="layui-icon {{.icon}}"></i><cite>{{.name}}</cite></a></li>{{end}}
+{{end}}
+</ul>
+</div>
+<div class="side-foot">
+<button type="button" class="layui-btn layui-btn-primary layui-btn-sm layui-btn-fluid darkmode-toggle" id="admin-darkmode-toggle" title="切换明暗模式" aria-label="切换明暗模式"><i class="layui-icon layui-icon-moon" id="admin-darkmode-icon"></i><span>明暗切换</span></button>
+</div>
+</aside>
+<div class="admin-side-overlay" id="admin-side-overlay"></div>
+<div class="layui-body admin-body">
+<main class="admin-main">
+{{range .flash}}<div class="admin-flash {{if eq .Type "success"}}ok{{else}}err{{end}}" role="status"><i class="layui-icon {{if eq .Type "success"}}layui-icon-ok-circle{{else}}layui-icon-tips{{end}}"></i><span>{{.Text}}</span><button type="button" class="ui-flash-close admin-flash-close" aria-label="关闭">×</button></div>{{end}}
+{{template "content" .}}
+<div class="admin-footnote">{{.site.name}} · 管理后台</div>
+</main>
+</div>
+</div>
+<div id="kernel-csrf-store" hidden>{{csrfField}}</div>
+{{passwordConfirmDialog}}
+<script src="{{asset "vendor/layui/layui.js"}}"></script>
+{{adminSecurityFoot}}
+</body>
+</html>
+{{end}}

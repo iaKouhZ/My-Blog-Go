@@ -1,0 +1,68 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:5.7.44
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: myblog_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -prootpass"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      MYBLOG_TEST_DSN: root:rootpass@tcp(127.0.0.1:3306)/myblog_test?parseTime=true&loc=Local&charset=utf8mb4
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+          cache: true
+      - name: Download whitelisted modules
+        run: go mod download
+      - name: gofmt gate
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+      - name: go vet
+        run: go vet ./...
+      - name: Race tests with real MySQL 5.7.44
+        run: go test -race -count=1 ./...
+      - name: Static Linux binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: go build -trimpath -o myblog ./cmd/myblog
+      - name: Binary sanity
+        run: ./myblog -version
+
+  dependency-scan:
+    # 供应链扫描为阻断门禁：govulncheck/gosec 任意一项失败即令本 job 失败，工具固定版本以保证可复现。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$(go env GOPATH)/bin/govulncheck" ./...
+      - name: gosec
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.22.0
+          "$(go env GOPATH)/bin/gosec" -quiet ./...
