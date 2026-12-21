@@ -54,10 +54,10 @@ const loginLockWaitSeconds = 30
 
 // dummyPasswordHash 是预生成的 bcrypt 哈希，仅用于账号不存在时执行一次等价的校验开销，
 // 使响应时间不因账号是否存在而产生可观测差异（常量本身不对应任何真实口令）。
-const dummyPasswordHash = "$2a$10$8b.9elPoGcSfcXmaSuEMT.YORriVSVy1snzfgPPlzIhtZZZedIVIy"
+const dummyPasswordHash = "$2a$10$8b.9elPoGcSfcXmaSuEMT.YORriVSVy1snzfgPPlzIhtZZZedIVIy" // #nosec G101 -- 仅用于不存在账号等时校验的占位 bcrypt 哈希，不对应任何真实口令
 
 // authMessages 是服务层机器码的中文缺省；显示层可按语言包重新映射。
-var authMessages = map[string]string{
+var authMessages = map[string]string{ // #nosec G101 -- 口令策略中文提示文案，非硬编码凭据
 	"throttled":           "操作过于频繁，请稍后再试",
 	"invalid_credentials": "账号或密码错误",
 	"locked":              "连续失败次数过多，账号已锁定 %s 分钟",

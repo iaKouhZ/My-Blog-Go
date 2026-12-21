@@ -180,5 +180,5 @@ func (a *App) adminLogExport(s *reqState) {
 	}
 	filename := "audit-logs-" + a.now().Format("20060102-150405") + ".csv"
 	setAuditExportHeaders(s.w.Header(), filename, truncated)
-	_, _ = s.w.Write(csvData)
+	_, _ = s.w.Write(csvData) // #nosec G705 -- CSV 已由 csvSafe 中和公式注入，且以 text/csv 附件下载而非 HTML 渲染
 }

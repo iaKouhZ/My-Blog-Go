@@ -12,7 +12,10 @@ import (
 	"strings"
 )
 
-var adminModulePattern = regexp.MustCompile(`^[a-z]+(?:/[a-z_]+)?$`)
+var (
+	adminModulePattern = regexp.MustCompile(`^[a-z]+(?:/[a-z_]+)?$`)
+	adminViewPattern   = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+)
 
 // adminPageCSP 为后台渲染页统一下发严格 CSP：脚本只允许同源外部文件，禁止内联脚本；
 // 样式保留 unsafe-inline 以兼容 Layui/Vditor 运行时注入的内联样式。
@@ -232,6 +235,9 @@ func (a *App) executeAdminTheme(s *reqState, themeName, view string, data map[st
 	if !themeDirPattern.MatchString(themeName) {
 		return nil, errors.New("invalid admin theme")
 	}
+	if !adminViewPattern.MatchString(view) {
+		return nil, errors.New("invalid admin view")
+	}
 	dir := filepath.Join(a.cfg.ThemeDir, themeName)
 	pack, err := s.loadThemePack(themeName)
 	if err != nil {
@@ -244,6 +250,11 @@ func (a *App) executeAdminTheme(s *reqState, themeName, view string, data map[st
 	if err := a.validateAdminTheme(dir); err != nil {
 		return nil, err
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open admin theme: %w", err)
+	}
+	defer func() { _ = root.Close() }()
 	// 后台主题与前台 activeTheme 分开保存；密码弹窗等内核组件不能因查询前台文案而覆盖脚本主题。
 	s.adminTheme = themeName
 	ctx := a.adminBaseContext(s, data)
@@ -259,7 +270,8 @@ func (a *App) executeAdminTheme(s *reqState, themeName, view string, data map[st
 	}
 	entries = append(entries, "templates/pages/"+view+".html")
 	for _, rel := range entries {
-		raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		// os.Root 将读取约束在主题目录内，拒绝任何越界路径与外部符号链接。
+		raw, err := root.ReadFile(filepath.FromSlash(rel))
 		if err != nil {
 			return nil, fmt.Errorf("admin theme missing %s", rel)
 		}
@@ -337,5 +349,5 @@ func (a *App) renderAdmin(s *reqState, title, view string, data map[string]any) 
 	}
 	s.w.Header().Set("Content-Security-Policy", adminPageCSP)
 	s.w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = s.w.Write(htmlOut)
+	_, _ = s.w.Write(htmlOut) // #nosec G705 -- htmlOut 由 html/template 自动转义生成，并配合 adminPageCSP 输出
 }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"html"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -543,7 +544,8 @@ func (s *reqState) tooManyRequests() {
 	s.w.Header().Set("Retry-After", "60")
 	s.w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	s.w.WriteHeader(http.StatusTooManyRequests)
-	_, _ = s.w.Write([]byte(s.themeT("theme.front.throttled", nil, "操作过于频繁，请稍后再试")))
+	msg := html.EscapeString(s.themeT("theme.front.throttled", nil, "操作过于频繁，请稍后再试"))
+	_, _ = s.w.Write([]byte(msg))
 }
 
 func (a *App) handleNotFound(s *reqState) {
@@ -556,7 +558,7 @@ func (a *App) handleNotFound(s *reqState) {
 func (a *App) handleLangSwitch(s *reqState, code string) {
 	s.ensureFrontLocale()
 	if _, ok := s.currentLocale.Available[code]; ok {
-		http.SetCookie(s.w, &http.Cookie{Name: "cb_theme_lang", Value: code, Path: a.basePath() + "/", Expires: time.Now().Add(365 * 24 * time.Hour), HttpOnly: true, Secure: isHTTPS(s.r, s.opts), SameSite: http.SameSiteLaxMode})
+		http.SetCookie(s.w, &http.Cookie{Name: "cb_theme_lang", Value: code, Path: a.basePath() + "/", Expires: time.Now().Add(365 * 24 * time.Hour), HttpOnly: true, Secure: isHTTPS(s.r, s.opts), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure 依 HTTPS 判定，HttpOnly 与 SameSite=Lax 已显式设置
 	}
 	back := a.urlFor(s, "home", nil)
 	candidate := s.inputText("redirect", "", 255, fromGet)

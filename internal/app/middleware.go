@@ -178,7 +178,8 @@ func parsePostBody(r *http.Request) (func(), error) {
 	}
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(strings.ToLower(contentType), "multipart/form-data") {
-		if err := r.ParseMultipartForm(8 << 20); err != nil {
+		// 请求体已在 beginRequest 用 maxRequestBodyBytes(26MiB) 的 MaxBytesReader 与 ContentLength 双重限制。
+		if err := r.ParseMultipartForm(8 << 20); err != nil { // #nosec G120 -- 请求体总大小已受 MaxBytesReader 上限约束
 			cleanup()
 			return cleanup, err
 		}
@@ -310,20 +311,30 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sub = filepath.FromSlash(sub)
-	full := filepath.Join(base, sub)
-	absBase, err1 := filepath.Abs(base)
-	absFull, err2 := filepath.Abs(full)
-	if err1 != nil || err2 != nil || !strings.HasPrefix(absFull, absBase+string(os.PathSeparator)) {
+	root, err := os.OpenRoot(base)
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	info, err := os.Stat(absFull)
+	defer func() { _ = root.Close() }()
+	info, err := root.Stat(sub)
 	if err != nil || info.IsDir() || !info.Mode().IsRegular() {
 		http.NotFound(w, r)
 		return
 	}
+	absBase, err1 := filepath.Abs(base)
+	absFull, err2 := filepath.Abs(filepath.Join(absBase, sub))
+	if err1 != nil || err2 != nil {
+		http.NotFound(w, r)
+		return
+	}
+	relPath, err := filepath.Rel(absBase, absFull)
+	if err != nil || !filepath.IsLocal(relPath) {
+		http.NotFound(w, r)
+		return
+	}
 	if strings.HasPrefix(raw, "/uploads/") {
-		ext := strings.ToLower(filepath.Ext(absFull))
+		ext := strings.ToLower(filepath.Ext(relPath))
 		if ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".webp" && ext != ".gif" && ext != ".svg" {
 			http.NotFound(w, r)
 			return
@@ -336,5 +347,5 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request) {
 	}
 	// 静态资源内容哈希/版本参数已由 URL 控制，允许较短的浏览器缓存。
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	http.ServeFile(w, r, absFull)
+	http.ServeFileFS(w, r, root.FS(), filepath.ToSlash(relPath))
 }

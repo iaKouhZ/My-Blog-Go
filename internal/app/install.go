@@ -151,7 +151,7 @@ func (a *App) InitAdmin(ctx context.Context, username, password, nickname, email
 			return err
 		}
 		newID = id
-		if err := os.MkdirAll(filepath.Dir(a.cfg.InstallLock), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(a.cfg.InstallLock), 0o750); err != nil {
 			return fmt.Errorf("create installation lock directory: %w", err)
 		}
 		f, err := os.OpenFile(a.cfg.InstallLock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
