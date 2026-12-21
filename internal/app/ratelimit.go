@@ -21,9 +21,19 @@ func keyDigestHex(v string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// md5Hex 保留旧函数名兼容尚未迁移的调用方；摘要算法已统一为 SHA-256。
+// lockDigestHex 生成用于 store.WithLock 的短摘要：锁名上限 64 字符，
+// 取 SHA-256 十六进制前 48 位（192 位），为前缀留足长度同时保持足够碰撞裕度。
+func lockDigestHex(v string) string {
+	return keyDigestHex(v)[:48]
+}
+
+// md5Hex 保留旧函数名兼容尚未迁移的调用方；改用满足锁名长度上限的 SHA-256 短摘要。
 func md5Hex(v string) string {
-	return keyDigestHex(v)
+	return lockDigestHex(v)
+}
+
+func throttleLockName(key throttleKey) string {
+	return "throttle_" + lockDigestHex(string(key))
 }
 
 // rateAllowIP 按客户端 IP 与业务桶裁决一分钟窗口；取锁失败一律拒绝。
@@ -45,7 +55,7 @@ func (a *App) rateAllowFor(ctx context.Context, bucket, identity string, max, wi
 }
 
 func (a *App) takeThrottle(ctx context.Context, key throttleKey, max, windowSeconds int, legacy bool) bool {
-	lock := "throttle_" + keyDigestHex(string(key))
+	lock := throttleLockName(key)
 	err := a.db.WithLock(ctx, lock, 3, func() error {
 		now := time.Now().Unix()
 		row, err := a.db.Query("plugin_data").

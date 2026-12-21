@@ -120,7 +120,7 @@ var verifySceneAllowed = []string{"register", "reset", "profile"}
 var verifyChannelAllowed = []string{"email", "sms"}
 
 func (s *reqState) verifyTargetLock(channel, target string) string {
-	return "vsend_" + keyDigestHex(channel+"|"+strings.ToLower(target))
+	return "vsend_" + lockDigestHex(channel+"|"+strings.ToLower(target))
 }
 
 // verifySend 在目标锁内完成重发间隔、每日上限、渠道发送与本地登记。
