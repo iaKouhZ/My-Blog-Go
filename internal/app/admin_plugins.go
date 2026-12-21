@@ -821,7 +821,8 @@ func (a *App) pluginPageSMTP(s *reqState) string {
 		}
 		b.WriteString(`<option value="` + en.k + `"` + sel + `>` + stdhtml.EscapeString(en.n) + `</option>`)
 	}
-	b.WriteString(`</select></div></div><div class="layui-form-item"><label class="layui-form-label">` + stdhtml.EscapeString(pluginSmtpT(s, "label_account")) + `</label><div class="layui-input-block"><input class="layui-input" type="email" name="username" value="` + stdhtml.EscapeString(cfg("username", "")) + `" autocomplete="off"></div></div>`)
+	b.WriteString(`</select></div></div>`)
+	b.WriteString(`<div class="layui-form-item"><label class="layui-form-label">` + stdhtml.EscapeString(pluginSmtpT(s, "label_account")) + `</label><div class="layui-input-block"><input class="layui-input" type="email" name="username" value="` + stdhtml.EscapeString(cfg("username", "")) + `" autocomplete="off"></div></div>`)
 	passwordPlaceholder := pluginSmtpT(s, "keep_placeholder")
 	if _, fromEnv := s.app.pluginEnvSecret("smtp-mailer", "password"); fromEnv {
 		passwordPlaceholder = pluginSmtpT(s, "env_provided")
