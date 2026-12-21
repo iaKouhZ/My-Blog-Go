@@ -62,16 +62,22 @@ func (a *App) extensionDir(kind, id string) string {
 		return ""
 	}
 	if kind == "plugin" {
-		dir := filepath.Join(a.cfg.PluginDir, id)
-		if st, err := os.Stat(dir); err == nil && st.IsDir() {
-			return dir
+		if root, err := os.OpenRoot(a.cfg.PluginDir); err == nil {
+			st, statErr := root.Stat(id)
+			_ = root.Close()
+			if statErr == nil && st.IsDir() {
+				return filepath.Join(a.cfg.PluginDir, id)
+			}
 		}
 		return ""
 	}
 	if kind == "theme" {
-		dir := filepath.Join(a.cfg.ThemeDir, id)
-		if _, err := os.Stat(filepath.Join(dir, "theme.json")); err == nil {
-			return dir
+		if root, err := os.OpenRoot(a.cfg.ThemeDir); err == nil {
+			_, statErr := root.Stat(filepath.Join(id, "theme.json"))
+			_ = root.Close()
+			if statErr == nil {
+				return filepath.Join(a.cfg.ThemeDir, id)
+			}
 		}
 	}
 	return ""
@@ -105,13 +111,17 @@ func (a *App) imgDeclaration(kind, id string) imgDeclaration {
 		return invalid
 	}
 	hosts := []string{}
-	file := filepath.Join(dir, "external-media.json")
-	if _, err := os.Stat(file); err == nil {
-		info, err := os.Stat(file)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 32768 {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return invalid
+	}
+	defer root.Close()
+	const mediaFile = "external-media.json"
+	if info, err := root.Stat(mediaFile); err == nil {
+		if !info.Mode().IsRegular() || info.Size() > 32768 {
 			return invalid
 		}
-		raw, err := os.ReadFile(file)
+		raw, err := root.ReadFile(mediaFile)
 		if err != nil || len(raw) > 32768 {
 			return invalid
 		}
@@ -468,9 +478,14 @@ func (a *App) pluginExists(slug string) bool {
 	if _, ok := a.builtinModules[slug]; ok {
 		return true
 	}
-	dir := filepath.Join(a.cfg.PluginDir, slug)
-	if st, err := os.Stat(dir); err == nil && st.IsDir() {
-		return true
+	if !extIDPattern.MatchString(slug) {
+		return false
 	}
-	return false
+	root, err := os.OpenRoot(a.cfg.PluginDir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	st, err := root.Stat(slug)
+	return err == nil && st.IsDir()
 }

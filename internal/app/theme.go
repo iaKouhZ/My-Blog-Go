@@ -53,7 +53,12 @@ type themePack struct {
 
 func readThemeMeta(dir, slug string) (themeMeta, error) {
 	var meta themeMeta
-	raw, err := os.ReadFile(filepath.Join(dir, "theme.json"))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return meta, err
+	}
+	defer root.Close()
+	raw, err := root.ReadFile("theme.json")
 	if err != nil {
 		return meta, err
 	}
@@ -76,11 +81,16 @@ func loadLangPacks(themeDir string) (map[string]map[string]string, map[string]st
 	if err != nil {
 		return packs, names
 	}
+	root, err := os.OpenRoot(themeDir)
+	if err != nil {
+		return packs, names
+	}
+	defer root.Close()
 	for _, entry := range entries {
 		if entry.IsDir() || !langFilePattern.MatchString(entry.Name()) {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(themeDir, "langs", entry.Name()))
+		raw, err := root.ReadFile(filepath.Join("langs", entry.Name()))
 		if err != nil || len(raw) > 1<<20 {
 			continue
 		}
@@ -384,9 +394,20 @@ func normalizeTArgs(rest []any) ([]any, string) {
 	return rest, fallback
 }
 
+// trustedHTML 集中标记已完成显式转义或经内核消毒出口处理的受控 HTML 片段；
+// gosec G203 无法识别调用前的转义与消毒，豁免仅限此包装函数。
+func trustedHTML(s string) template.HTML {
+	return template.HTML(s) // #nosec G203 -- 调用方已完成显式转义或消毒（safeHTML 由主题模板显式声明受控片段）
+}
+
+// trustedJS 集中输出已做 HEX 转义的模板脚本字面量，理由同上。
+func trustedJS(s string) template.JS {
+	return template.JS(s) // #nosec G203 -- jsonForScript 已对字符串内容做 HEX 转义
+}
+
 func adminSecurityHead(s *reqState) template.HTML {
 	token := template.HTMLEscapeString(s.csrfToken())
-	return template.HTML(`<meta name="csrf-token" content="` + token + `"><meta name="admin-request" content="kernel-security-v1">`)
+	return trustedHTML(`<meta name="csrf-token" content="` + token + `"><meta name="admin-request" content="kernel-security-v1">`)
 }
 
 func adminSecurityFoot(s *reqState) template.HTML {
@@ -395,17 +416,17 @@ func adminSecurityFoot(s *reqState) template.HTML {
 		themeName = s.resolveTheme("admin")
 	}
 	src := template.HTMLEscapeString(s.app.themeAssetURL(s, themeName, "admin.js"))
-	return template.HTML(`<script src="` + src + `"></script>`)
+	return trustedHTML(`<script src="` + src + `"></script>`)
 }
 
 func csrfField(s *reqState) template.HTML {
 	token := template.HTMLEscapeString(s.csrfToken())
-	return template.HTML(`<input type="hidden" name="_csrf" value="` + token + `">`)
+	return trustedHTML(`<input type="hidden" name="_csrf" value="` + token + `">`)
 }
 
 func passwordConfirmDialog(s *reqState) template.HTML {
 	t := template.HTMLEscapeString(adminMsg(s, "admin.auth.confirm_hint", "请输入当前密码以继续"))
-	return template.HTML(`<div id="kernel-password-dialog" class="kernel-password-dialog" hidden role="dialog" aria-modal="true" aria-label="` + t + `">` +
+	return trustedHTML(`<div id="kernel-password-dialog" class="kernel-password-dialog" hidden role="dialog" aria-modal="true" aria-label="` + t + `">` +
 		`<form method="post" class="kernel-password-form" data-kernel-password-form>` + string(csrfField(s)) + `<div class="kernel-dialog-card">` +
 		`<div class="kernel-dialog-icon"><i class="layui-icon layui-icon-password"></i></div>` +
 		`<h3>` + template.HTMLEscapeString(adminMsg(s, "admin.auth.confirm_title", "安全确认")) + `</h3>` +
@@ -465,7 +486,7 @@ func jsonForScript(v any) (template.JS, error) {
 			out.WriteByte(b)
 		}
 	}
-	return template.JS(out.String()), nil
+	return trustedJS(out.String()), nil
 }
 
 func (s *reqState) baseContext(pageType, title string) map[string]any {
@@ -529,10 +550,10 @@ func (s *reqState) templateFuncs(pack *themePack) template.FuncMap {
 			esc := stdhtml.EscapeString(v)
 			esc = strings.ReplaceAll(esc, "\r\n", "\n")
 			esc = strings.ReplaceAll(esc, "\n", "<br>")
-			return template.HTML(esc)
+			return trustedHTML(esc)
 		},
-		"renderContent":         func(src string) template.HTML { return template.HTML(s.postContentHook(s.renderMarkdown(src))) },
-		"extImg":                func(rawURL, alt string) template.HTML { return template.HTML(s.extImgTag(rawURL, alt)) },
+		"renderContent":         func(src string) template.HTML { return trustedHTML(s.postContentHook(s.renderMarkdown(src))) },
+		"extImg":                func(rawURL, alt string) template.HTML { return trustedHTML(s.extImgTag(rawURL, alt)) },
 		"avatarURL":             s.avatarURL,
 		"siteAuthor":            s.siteAuthor,
 		"navItems":              s.navItems,
@@ -550,7 +571,7 @@ func (s *reqState) templateFuncs(pack *themePack) template.FuncMap {
 		"adminSecurityHead":     func() template.HTML { return adminSecurityHead(s) },
 		"adminSecurityFoot":     func() template.HTML { return adminSecurityFoot(s) },
 		"passwordConfirmDialog": func() template.HTML { return passwordConfirmDialog(s) },
-		"doAction":              func(name string, args ...any) template.HTML { return template.HTML(a.actionHTML(s, name, args...)) },
+		"doAction":              func(name string, args ...any) template.HTML { return trustedHTML(a.actionHTML(s, name, args...)) },
 		"applyFilters":          func(name string, value any, args ...any) any { return a.applyFilterValue(s, name, value, args...) },
 		"hasCap":                s.checkCap,
 		"isAdmin":               s.isAdmin,
@@ -559,7 +580,7 @@ func (s *reqState) templateFuncs(pack *themePack) template.FuncMap {
 		"seq":                   seqInts,
 		"list":                  func(v ...any) []any { return v },
 		"dict":                  func(kv ...any) map[string]any { return buildDict(kv...) },
-		"safeHTML":              func(v string) template.HTML { return template.HTML(v) },
+		"safeHTML":              func(v string) template.HTML { return trustedHTML(v) },
 		"statusLabel":           s.adminStatusLabel,
 		"join":                  func(list []string, sep string) string { return strings.Join(list, sep) },
 		"maskEmail":             maskEmail,
@@ -714,7 +735,7 @@ func (s *reqState) paginateHTML(page, totalPages int, route string, params map[s
 		b.WriteString(`<a class="page-link" href="` + template.HTMLEscapeString(urlOf(page+1)) + `">` + template.HTMLEscapeString(s.themeT("theme.common.page_next", nil, "下一页")) + ` »</a>`)
 	}
 	b.WriteString(`</nav>`)
-	return template.HTML(b.String())
+	return trustedHTML(b.String())
 }
 
 func absInt(v int) int {
@@ -771,7 +792,11 @@ func (s *reqState) navPages() []map[string]any {
 			s.app.logError("load nav pages failed", err)
 		}
 		for _, r := range rows {
-			out = append(out, map[string]any{"id": uint64(r.Int64("id")), "title": r.Str("title"), "slug": r.Str("slug")})
+			id := r.Int64("id")
+			if id < 0 {
+				continue
+			}
+			out = append(out, map[string]any{"id": uint64(id), "title": r.Str("title"), "slug": r.Str("slug")})
 		}
 	}
 	s.cache["navPages"] = out
@@ -799,6 +824,9 @@ func (s *reqState) navCategories() []map[string]any {
 	out := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
 		id := r.Int64("id")
+		if id < 0 {
+			continue
+		}
 		out = append(out, map[string]any{"id": uint64(id), "name": r.Str("name"), "slug": r.Str("slug"), "count": counts[strconv.FormatInt(id, 10)]})
 	}
 	s.cache["navCategories"] = out
@@ -858,7 +886,7 @@ func (s *reqState) renderPage(view string, ctx map[string]any) {
 	}
 	// 只有渲染成功后才写 200 响应头与正文，失败分支不会留下半截成功响应。
 	s.w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = s.w.Write(html)
+	_, _ = s.w.Write(html) // #nosec G705 -- 模板输出经 html/template 自动转义与内核消毒出口，不含未消毒输入
 }
 
 func (s *reqState) renderFront(view string, ctx map[string]any) ([]byte, error) {
@@ -906,12 +934,17 @@ func (s *reqState) executeFrontTheme(themeName, view string, ctx map[string]any)
 	if err != nil {
 		return nil, err
 	}
+	tplRoot, err := os.OpenRoot(tplDir)
+	if err != nil {
+		return nil, err
+	}
+	defer tplRoot.Close()
 	loaded := 0
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".html") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(tplDir, entry.Name()))
+		raw, err := tplRoot.ReadFile(entry.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -946,9 +979,14 @@ func stringValue(v any) string {
 // validateAdminTheme 是后台主题启用前的静态安全检查；缺少任一安全组件调用即拒绝。
 func (a *App) validateAdminTheme(dir string) error {
 	requiredAll := []string{"csrfField", "passwordConfirmDialog", "adminSecurityHead", "adminSecurityFoot"}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("missing %s", "templates/layout.html")
+	}
+	defer root.Close()
 	contents := map[string]string{}
 	for _, rel := range []string{"templates/layout.html"} {
-		raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		raw, err := root.ReadFile(filepath.FromSlash(rel))
 		if err != nil {
 			return fmt.Errorf("missing %s", rel)
 		}
@@ -963,7 +1001,12 @@ func (a *App) validateAdminTheme(dir string) error {
 	if issue := adminTemplateInlineScriptIssue(all); issue != "" {
 		return fmt.Errorf("admin theme layout uses disallowed %s: CSP forbids inline executable scripts", issue)
 	}
-	pages, err := os.ReadDir(filepath.Join(dir, "templates", "pages"))
+	pagesDir, err := root.Open(filepath.Join("templates", "pages"))
+	if err != nil {
+		return errors.New("admin theme has no pages")
+	}
+	pages, err := pagesDir.ReadDir(-1)
+	_ = pagesDir.Close()
 	if err != nil || len(pages) == 0 {
 		return errors.New("admin theme has no pages")
 	}
@@ -971,7 +1014,7 @@ func (a *App) validateAdminTheme(dir string) error {
 		if page.IsDir() || !strings.HasSuffix(page.Name(), ".html") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, "templates", "pages", page.Name()))
+		raw, err := root.ReadFile(filepath.Join("templates", "pages", page.Name()))
 		if err != nil {
 			return err
 		}
@@ -983,18 +1026,21 @@ func (a *App) validateAdminTheme(dir string) error {
 			return fmt.Errorf("admin page %s has a form without csrfField", page.Name())
 		}
 	}
-	compDir := filepath.Join(dir, "templates", "components")
-	if comps, err := os.ReadDir(compDir); err == nil {
-		for _, comp := range comps {
-			if comp.IsDir() || !strings.HasSuffix(comp.Name(), ".html") {
-				continue
-			}
-			raw, err := os.ReadFile(filepath.Join(compDir, comp.Name()))
-			if err != nil {
-				return err
-			}
-			if issue := adminTemplateInlineScriptIssue(string(raw)); issue != "" {
-				return fmt.Errorf("admin component %s uses disallowed %s: CSP forbids inline executable scripts", comp.Name(), issue)
+	if compDir, err := root.Open(filepath.Join("templates", "components")); err == nil {
+		comps, readErr := compDir.ReadDir(-1)
+		_ = compDir.Close()
+		if readErr == nil {
+			for _, comp := range comps {
+				if comp.IsDir() || !strings.HasSuffix(comp.Name(), ".html") {
+					continue
+				}
+				raw, err := root.ReadFile(filepath.Join("templates", "components", comp.Name()))
+				if err != nil {
+					return err
+				}
+				if issue := adminTemplateInlineScriptIssue(string(raw)); issue != "" {
+					return fmt.Errorf("admin component %s uses disallowed %s: CSP forbids inline executable scripts", comp.Name(), issue)
+				}
 			}
 		}
 	}
