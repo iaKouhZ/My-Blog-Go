@@ -178,7 +178,7 @@ func (a *App) adminPostEdit(s *reqState) {
 		}
 	}
 	inNav := post != nil && s.navContains(post.ID)
-	form := map[string]any{"id": uint64(0), "title": "", "slug": "", "content": "", "excerpt": "", "category_id": uint64(0), "cover": "", "status": "draft", "is_page": false, "comments_closed": false}
+	form := map[string]any{"id": uint64(0), "title": "", "slug": "", "content": "", "excerpt": "", "category_id": uint64(0), "cover": "", "status": "published", "is_page": false, "comments_closed": false}
 	revision := ""
 	if post != nil {
 		form = map[string]any{"id": post.ID, "title": post.Title, "slug": post.Slug, "content": post.Content, "excerpt": post.Excerpt, "category_id": post.CategoryID, "cover": post.Cover, "status": post.Status, "is_page": post.IsPage, "comments_closed": s.commentPostClosed(post.ID)}
@@ -207,7 +207,7 @@ func (a *App) adminPostSave(s *reqState) {
 	content = strings.TrimPrefix(content, "\uFEFF")
 	excerpt := s.inputText("excerpt", "", 500, fromPost)
 	cover := s.inputText("cover", "", 255, fromPost)
-	status := s.inputEnum("status", []string{"draft", "pending", "published"}, "draft", fromPost)
+	status := s.inputEnum("status", []string{"draft", "pending", "published"}, "published", fromPost)
 	isPage := s.inputInt("is_page", 0, fromPost) == 1
 	showInNav := s.inputInt("show_in_nav", 0, fromPost) == 1
 	commentsClosed := s.inputInt("comments_closed", 0, fromPost) == 1
@@ -530,33 +530,33 @@ func boolIntValue(v any) int {
 	case int:
 		return x
 	case int64:
-		return int(x)
+		return x
 	}
 	return 0
 }
 
 func parseNavIDs(raw string) []uint64 {
-	var ids []uint64
 	if raw == "" {
-		return ids
+		return []uint64{}
 	}
 	var anyList []any
 	if json.Unmarshal([]byte(raw), &anyList) != nil {
-		return ids
+		return []uint64{}
 	}
+	out := make([]uint64, 0, len(anyList))
 	for _, v := range anyList {
 		switch x := v.(type) {
 		case float64:
 			if x > 0 {
-				ids = append(ids, uint64(x))
+				out = append(out, uint64(x))
 			}
 		case string:
 			if n, err := strconv.ParseUint(x, 10, 64); err == nil && n > 0 {
-				ids = append(ids, n)
+				out = append(out, n)
 			}
 		}
 	}
-	return uniqueUint64(ids)
+	return uniqueUint64(out)
 }
 
 func containsUint64(list []uint64, v uint64) bool {
@@ -579,7 +579,7 @@ func removeUint64(list []uint64, v uint64) []uint64 {
 }
 
 func uniqueUint64(list []uint64) []uint64 {
-	if list == nil {
+	if len(list) == 0 {
 		return []uint64{}
 	}
 	seen := map[uint64]bool{}
@@ -604,7 +604,7 @@ func (a *App) adminPostDelete(s *reqState) {
 			a.writeInternalError(s.w, s.r)
 			return
 		}
-		s.audit("post", "post.delete", "success", map[string]any{"post_id": id})
+		s.audit("content", "post.delete", "success", map[string]any{"post_id": id})
 		s.flashSet("success", s.adminT("admin.post.trashed"))
 	}
 	s.redirect(a.adminReturnURL(s, "post/list&status=trash"))
@@ -623,7 +623,7 @@ func (a *App) adminPostRestore(s *reqState) {
 			return
 		}
 		if affected > 0 {
-			s.audit("post", "post.restore", "success", map[string]any{"post_id": id})
+			s.audit("content", "post.restore", "success", map[string]any{"post_id": id})
 			s.flashSet("success", s.adminT("admin.post.restored"))
 		}
 	}
@@ -761,7 +761,7 @@ func (a *App) adminCommentQuery(s *reqState, status string) *store.Query {
 	if author != "" {
 		if isDigits(author) {
 			n, _ := strconv.ParseUint(author, 10, 64)
-			q.Where("user_id", "=", n)
+			q.Where("id", "=", n)
 		} else {
 			users, err := a.db.Query("users").LikeAny([]string{"username", "nickname"}, author).Select(s.ctx, "id")
 			if err != nil {
@@ -771,7 +771,7 @@ func (a *App) adminCommentQuery(s *reqState, status string) *store.Query {
 			for _, u := range users {
 				ids = append(ids, u.Int64("id"))
 			}
-			q.WhereIn("user_id", ids)
+			q.WhereIn("id", ids)
 		}
 	}
 	if postID := s.inputInt("post_id", 0, fromGet); postID > 0 {
@@ -791,10 +791,10 @@ func (s *reqState) filterDateRange(scope inputScope) (string, string) {
 	from := s.inputText("from", "", 10, scope)
 	to := s.inputText("to", "", 10, scope)
 	valid := regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
-	if !valid.MatchString(from) {
+	if valid.MatchString(from) {
 		from = ""
 	}
-	if !valid.MatchString(to) {
+	if valid.MatchString(to) {
 		to = ""
 	}
 	if from == "" && to == "" {
@@ -841,10 +841,7 @@ func (a *App) adminCommentList(s *reqState) {
 	comments := make([]*Comment, 0, len(rows))
 	userIDs, postIDs := map[uint64]bool{}, map[uint64]bool{}
 	for _, r := range rows {
-		c := commentFromRow(r)
-		comments = append(comments, c)
-		userIDs[c.UserID] = true
-		postIDs[c.PostID] = true
+		comments = append(comments, commentFromRow(r))
 	}
 	_ = s.attachCommentAuthors(comments)
 	postMap := map[uint64]*Post{}
@@ -870,7 +867,7 @@ func (a *App) adminCommentList(s *reqState) {
 	from, to := s.filterDateRange(fromGet)
 	a.renderAdmin(s, s.adminT("admin.menu.comment"), "comment_list", map[string]any{
 		"comments": comments, "status": status, "page": page, "totalPages": totalPages, "total": total,
-		"fAuthor": s.inputText("author", "", 32, fromGet), "fPostId": s.inputInt("post_id", 0, fromGet), "fFrom": from, "fTo": to,
+		"fAuthor": s.inputText("author", "", 32, fromGet), "fPostID": s.inputInt("post_id", 0, fromGet), "fFrom": from, "fTo": to,
 	})
 }
 
@@ -885,8 +882,8 @@ func (a *App) adminCommentAudit(s *reqState) {
 		if decision == "approve" {
 			next = "published"
 		}
-		if _, err := a.db.Query("comments").Where("id", "=", id).Update(s.ctx, map[string]any{"status": next}); err != nil {
-			a.logError("comment audit failed", err)
+		if _, err := a.db.Query("comments").Where("id", "=", id).Update(s.ctx, map[string]any{"status": next, "updated_at": a.now()}); err != nil {
+			a.logError("admin comment audit failed", err)
 			a.writeInternalError(s.w, s.r)
 			return
 		}
@@ -951,7 +948,7 @@ func (a *App) adminCategoryList(s *reqState) {
 	cats := a.adminCategoryRows(s)
 	counts, err := a.db.Query("posts").Where("is_page", "=", 0).CountsBy(s.ctx, "category_id")
 	if err != nil {
-		a.logError("category counts failed", err)
+		a.logError("admin category counts failed", err)
 	}
 	for _, c := range cats {
 		c.Count = int(counts[fmt.Sprint(c.ID)])
@@ -959,7 +956,7 @@ func (a *App) adminCategoryList(s *reqState) {
 	editID := uint64(s.inputInt("id", 0, fromGet))
 	editForm := map[string]any{"id": uint64(0), "name": "", "slug": "", "description": "", "sort": 0}
 	for _, c := range cats {
-		if editID > 0 && c.ID == editID {
+		if editID > 0 && editID == c.ID {
 			editForm = map[string]any{"id": c.ID, "name": c.Name, "slug": c.Slug, "description": c.Description, "sort": c.Sort}
 		}
 	}
@@ -997,19 +994,19 @@ func (a *App) adminCategorySave(s *reqState) {
 	data := map[string]any{"name": name, "slug": slug, "description": desc, "sort": sortOrder}
 	if id > 0 {
 		if _, err := a.db.Query("categories").Where("id", "=", id).Update(s.ctx, data); err != nil {
-			a.logError("category update failed", err)
+			a.logError("admin category update failed", err)
 			a.writeInternalError(s.w, s.r)
 			return
 		}
-		s.audit("setting", "category.update", "success", map[string]any{"category_id": id, "name": name})
+		s.audit("setting", "category.update", "success", map[string]any{"category_id": id})
 	} else {
 		newID, err := a.db.Query("categories").Insert(s.ctx, data)
 		if err != nil {
-			a.logError("category insert failed", err)
+			a.logError("admin category create failed", err)
 			a.writeInternalError(s.w, s.r)
 			return
 		}
-		s.audit("setting", "category.create", "success", map[string]any{"category_id": newID, "name": name})
+		s.audit("setting", "category.create", "success", map[string]any{"category_id": newID})
 	}
 	s.flashSet("success", s.adminT("admin.post.saved"))
 	s.redirect(a.adminURL("category/list"))
@@ -1023,7 +1020,7 @@ func (a *App) adminCategoryDelete(s *reqState) {
 	if id > 0 {
 		used, err := a.db.Query("posts").Where("category_id", "=", id).Count(s.ctx)
 		if err != nil {
-			a.logError("category usage count failed", err)
+			a.logError("admin category usage count failed", err)
 			a.writeInternalError(s.w, s.r)
 			return
 		}
@@ -1031,7 +1028,7 @@ func (a *App) adminCategoryDelete(s *reqState) {
 			s.flashSet("error", s.adminT("admin.category.in_use", used))
 		} else {
 			if _, err := a.db.Query("categories").Where("id", "=", id).Delete(s.ctx); err != nil {
-				a.logError("category delete failed", err)
+				a.logError("admin category delete failed", err)
 				a.writeInternalError(s.w, s.r)
 				return
 			}
@@ -1039,5 +1036,5 @@ func (a *App) adminCategoryDelete(s *reqState) {
 			s.flashSet("success", s.adminT("admin.category.deleted"))
 		}
 	}
-	s.redirect(a.adminURL("category/list"))
+	s.redirect(a.adminReturnURL(s, "category/list"))
 }
