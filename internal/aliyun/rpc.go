@@ -8,7 +8,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- 阿里云 RPC 协议固定要求 HMAC-SHA1，仅用于请求签名
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"

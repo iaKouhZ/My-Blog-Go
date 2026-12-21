@@ -7,7 +7,7 @@ package upload
 
 import (
 	"bytes"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- MD5 仅用于内容寻址文件命名与秒传去重，不作安全校验和
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -152,7 +152,7 @@ func Validate(data []byte, opts Options) (Image, error) {
 	if !ok {
 		return Image{}, fmt.Errorf("%w: %s", ErrUnsupportedType, detected)
 	}
-	sum := md5.Sum(data)
+	sum := md5.Sum(data) // #nosec G401 -- MD5 仅用于内容寻址文件命名与秒传去重，不作安全校验和
 	hash := hex.EncodeToString(sum[:])
 	return Image{
 		MIME:     detected,

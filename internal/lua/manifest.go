@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -148,9 +147,14 @@ func safeHookName(hook string) string {
 }
 
 // readRegularFile 只读取指定目录下的普通文件并限制大小，拒绝符号链接、目录与设备文件。
+// 通过 os.Root 把访问限制在插件目录内，避免路径逃逸与 Lstat 后的符号链接替换。
 func readRegularFile(dir, name string, maxBytes int64) ([]byte, error) {
-	path := filepath.Join(dir, name)
-	info, err := os.Lstat(path)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	info, err := root.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +164,7 @@ func readRegularFile(dir, name string, maxBytes int64) ([]byte, error) {
 	if info.Size() > maxBytes {
 		return nil, fmt.Errorf("%s 超过大小上限", name)
 	}
-	f, err := os.Open(path)
+	f, err := root.Open(name)
 	if err != nil {
 		return nil, err
 	}

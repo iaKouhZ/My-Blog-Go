@@ -189,6 +189,11 @@ func LoadTrustStore(extraDir string) (*TrustStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read trusted key directory: %w", err)
 	}
+	root, err := os.OpenRoot(extraDir)
+	if err != nil {
+		return nil, fmt.Errorf("open trusted key directory: %w", err)
+	}
+	defer root.Close()
 	loaded := 0
 	for _, entry := range entries {
 		if entry.IsDir() {
@@ -198,11 +203,11 @@ func LoadTrustStore(extraDir string) (*TrustStore, error) {
 		if !strings.HasSuffix(name, ".pub") && !strings.HasSuffix(name, ".pem") {
 			continue
 		}
-		info, err := os.Lstat(filepath.Join(extraDir, entry.Name()))
+		info, err := root.Lstat(entry.Name())
 		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 16384 {
 			return nil, fmt.Errorf("invalid trusted public key file %s", entry.Name())
 		}
-		raw, err := os.ReadFile(filepath.Join(extraDir, entry.Name()))
+		raw, err := root.ReadFile(entry.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -271,10 +276,15 @@ func PackageDigest(root string) (string, error) {
 		return "", err
 	}
 	sort.Strings(paths)
+	pkgRoot, err := os.OpenRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer pkgRoot.Close()
 	h := sha256.New()
 	h.Write([]byte(domain + "\n"))
 	for _, rel := range paths {
-		f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+		f, err := pkgRoot.Open(filepath.FromSlash(rel))
 		if err != nil {
 			return "", err
 		}
@@ -330,9 +340,25 @@ func ReadEnvelope(root string) (Envelope, error) {
 	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 4096 {
 		return e, fmt.Errorf("%w: bad signature manifest file", ErrInvalidPackage)
 	}
-	raw, err := os.ReadFile(filepath.Join(root, EnvelopeName))
+	pkgRoot, err := os.OpenRoot(root)
 	if err != nil {
 		return e, err
+	}
+	defer pkgRoot.Close()
+	f, err := pkgRoot.Open(EnvelopeName)
+	if err != nil {
+		return e, err
+	}
+	raw, readErr := io.ReadAll(io.LimitReader(f, 4097))
+	closeErr := f.Close()
+	if readErr != nil {
+		return e, readErr
+	}
+	if closeErr != nil {
+		return e, closeErr
+	}
+	if len(raw) > 4096 {
+		return e, fmt.Errorf("%w: bad signature manifest file", ErrInvalidPackage)
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
