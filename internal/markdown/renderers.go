@@ -37,9 +37,50 @@ func (n *nodeRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(extast.KindTableCell, renderTableCell)
 }
 
-// emitBuffer 把 bytes.Buffer 中累积的候选 HTML 一次写入渲染器，并把写入错误交还 goldmark 处理。
-func emitBuffer(w util.BufWriter, buf *bytes.Buffer) error {
-	_, err := w.Write(buf.Bytes())
+// htmlBuffer 累积自定义渲染器产出的候选 HTML。写入片段时显式记录首个错误，
+// 由 flush 统一返回给 goldmark，避免静默丢弃写入错误。
+type htmlBuffer struct {
+	buf bytes.Buffer
+	bw  *bufio.Writer
+	err error
+}
+
+func newHTMLBuffer() *htmlBuffer {
+	h := &htmlBuffer{}
+	h.bw = bufio.NewWriter(&h.buf)
+	return h
+}
+
+// writeString 追加字符串片段；已有错误时保持首个错误不变。
+func (h *htmlBuffer) writeString(s string) {
+	if h.err != nil {
+		return
+	}
+	_, h.err = h.bw.WriteString(s)
+}
+
+// write 追加字节片段；已有错误时保持首个错误不变。
+func (h *htmlBuffer) write(p []byte) {
+	if h.err != nil {
+		return
+	}
+	_, h.err = h.bw.Write(p)
+}
+
+// flush 刷新缓冲并返回候选 HTML；刷新或任一写入错误都显式上报。
+func (h *htmlBuffer) flush() ([]byte, error) {
+	if err := h.bw.Flush(); err != nil {
+		return nil, err
+	}
+	if h.err != nil {
+		return nil, h.err
+	}
+	return h.buf.Bytes(), nil
+}
+
+// emitBuffer 把累积的候选 HTML 一次写入渲染器，并把写入错误交还 goldmark 处理。
+func emitBuffer(w util.BufWriter, data []byte) error {
+	_, err := w.Write(data)
 	return err
 }
 
@@ -59,21 +100,21 @@ func renderLink(w util.BufWriter, source []byte, node gast.Node, entering bool) 
 		}
 		return gast.WalkContinue, nil
 	}
-	var buf bytes.Buffer
-	bw := bufio.NewWriter(&buf)
-	bw.WriteString(`<a href="`)
-	bw.Write(util.EscapeHTML(util.URLEscape(n.Destination, true)))
-	bw.WriteString(`" rel="noopener"`)
+	h := newHTMLBuffer()
+	h.writeString(`<a href="`)
+	h.write(util.EscapeHTML(util.URLEscape(n.Destination, true)))
+	h.writeString(`" rel="noopener"`)
 	if n.Title != nil {
-		bw.WriteString(` title="`)
-		ghtml.DefaultWriter.Write(bw, n.Title)
-		bw.WriteString(`"`)
+		h.writeString(` title="`)
+		ghtml.DefaultWriter.Write(h.bw, n.Title)
+		h.writeString(`"`)
 	}
-	bw.WriteString(`>`)
-	if err := bw.Flush(); err != nil {
+	h.writeString(`>`)
+	data, err := h.flush()
+	if err != nil {
 		return gast.WalkContinue, err
 	}
-	if err := emitBuffer(w, &buf); err != nil {
+	if err := emitBuffer(w, data); err != nil {
 		return gast.WalkContinue, err
 	}
 	return gast.WalkContinue, nil
@@ -90,63 +131,71 @@ func renderImage(w util.BufWriter, source []byte, node gast.Node, entering bool)
 		return gast.WalkContinue, nil
 	}
 	// imageAltText 复用 goldmark Writer，产物已做 HTML 转义，可直接放进 alt 属性或作为降级文本输出。
-	alt := imageAltText(n, source)
+	alt, err := imageAltText(n, source)
+	if err != nil {
+		return gast.WalkContinue, err
+	}
 	if !blogrender.IsSafeURL(string(n.Destination)) {
 		if _, err := w.WriteString(alt); err != nil {
 			return gast.WalkContinue, err
 		}
 		return gast.WalkSkipChildren, nil
 	}
-	var buf bytes.Buffer
-	bw := bufio.NewWriter(&buf)
-	bw.WriteString(`<img src="`)
-	bw.Write(util.EscapeHTML(util.URLEscape(n.Destination, true)))
-	bw.WriteString(`" alt="`)
-	bw.WriteString(alt)
-	bw.WriteString(`"`)
+	h := newHTMLBuffer()
+	h.writeString(`<img src="`)
+	h.write(util.EscapeHTML(util.URLEscape(n.Destination, true)))
+	h.writeString(`" alt="`)
+	h.writeString(alt)
+	h.writeString(`"`)
 	if n.Title != nil {
-		bw.WriteString(` title="`)
-		ghtml.DefaultWriter.Write(bw, n.Title)
-		bw.WriteString(`"`)
+		h.writeString(` title="`)
+		ghtml.DefaultWriter.Write(h.bw, n.Title)
+		h.writeString(`"`)
 	}
-	bw.WriteString(`>`)
-	if err := bw.Flush(); err != nil {
+	h.writeString(`>`)
+	data, err := h.flush()
+	if err != nil {
 		return gast.WalkContinue, err
 	}
-	if err := emitBuffer(w, &buf); err != nil {
+	if err := emitBuffer(w, data); err != nil {
 		return gast.WalkContinue, err
 	}
 	return gast.WalkSkipChildren, nil
 }
 
 // imageAltText 只收集图片 alt 的纯文本（含嵌套强调内的文字），与 goldmark 默认 alt 属性语义一致。
-func imageAltText(n gast.Node, source []byte) string {
-	var buf bytes.Buffer
-	bw := bufio.NewWriter(&buf)
-	var walk func(parent gast.Node)
-	walk = func(parent gast.Node) {
+func imageAltText(n gast.Node, source []byte) (string, error) {
+	h := newHTMLBuffer()
+	var walk func(parent gast.Node) error
+	walk = func(parent gast.Node) error {
 		for c := parent.FirstChild(); c != nil; c = c.NextSibling() {
 			switch t := c.(type) {
 			case *gast.String:
 				if t.IsCode() {
-					bw.Write(t.Value)
+					h.write(t.Value)
 				} else if t.IsRaw() {
-					ghtml.DefaultWriter.RawWrite(bw, t.Value)
+					ghtml.DefaultWriter.RawWrite(h.bw, t.Value)
 				} else {
-					ghtml.DefaultWriter.Write(bw, t.Value)
+					ghtml.DefaultWriter.Write(h.bw, t.Value)
 				}
 			case *gast.Text:
-				ghtml.DefaultWriter.Write(bw, t.Value(source))
+				ghtml.DefaultWriter.Write(h.bw, t.Value(source))
 			default:
-				walk(c)
+				if err := walk(c); err != nil {
+					return err
+				}
 			}
 		}
+		return nil
 	}
-	walk(n)
-	if err := bw.Flush(); err != nil {
-		return ""
+	if err := walk(n); err != nil {
+		return "", err
 	}
-	return buf.String()
+	data, err := h.flush()
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }
 
 // renderAutoLink 对 CommonMark 自动链接同样执行安全 URL 判定；不安全（包括 mailto:）只输出转义后的标签文字。
@@ -167,13 +216,17 @@ func renderAutoLink(w util.BufWriter, source []byte, node gast.Node, entering bo
 		}
 		return gast.WalkContinue, nil
 	}
-	var buf bytes.Buffer
-	buf.WriteString(`<a href="`)
-	buf.Write(util.EscapeHTML(util.URLEscape(url, false)))
-	buf.WriteString(`" rel="noopener">`)
-	buf.Write(util.EscapeHTML(label))
-	buf.WriteString(`</a>`)
-	if err := emitBuffer(w, &buf); err != nil {
+	h := newHTMLBuffer()
+	h.writeString(`<a href="`)
+	h.write(util.EscapeHTML(util.URLEscape(url, false)))
+	h.writeString(`" rel="noopener">`)
+	h.write(util.EscapeHTML(label))
+	h.writeString(`</a>`)
+	data, err := h.flush()
+	if err != nil {
+		return gast.WalkContinue, err
+	}
+	if err := emitBuffer(w, data); err != nil {
 		return gast.WalkContinue, err
 	}
 	return gast.WalkContinue, nil
