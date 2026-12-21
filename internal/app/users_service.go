@@ -54,7 +54,7 @@ func (a *App) writeUser(ctx context.Context, actor *User, isAdmin bool, userID u
 		if err != nil {
 			return err
 		}
-		id = uint64(newID)
+		id = int64ToUint64(newID)
 		return nil
 	})
 	if err != nil {

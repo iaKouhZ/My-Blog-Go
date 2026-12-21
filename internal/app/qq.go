@@ -23,7 +23,7 @@ import (
 
 const (
 	qqAuthURL     = "https://graph.qq.com/oauth2.0/authorize"
-	qqTokenURL    = "https://graph.qq.com/oauth2.0/token"
+	qqGrantURL    = "https://graph.qq.com/oauth2.0/token"
 	qqOpenIDURL   = "https://graph.qq.com/oauth2.0/me"
 	qqUserInfoURL = "https://graph.qq.com/user/get_user_info"
 	qqStateTTL    = 600
@@ -208,20 +208,37 @@ func (a *App) qqHTTPGet(ctx context.Context, rawURL string) ([]byte, error) {
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" {
 		return nil, errors.New("invalid upstream URL")
 	}
-	allowedHosts := map[string]bool{"graph.qq.com": true}
-	if !allowedHosts[strings.ToLower(u.Hostname())] {
+	if strings.ToLower(u.Hostname()) != "graph.qq.com" {
 		return nil, errors.New("untrusted upstream host")
+	}
+	var target string
+	switch u.Path {
+	case "/oauth2.0/token":
+		target = qqGrantURL
+	case "/oauth2.0/me":
+		target = qqOpenIDURL
+	case "/user/get_user_info":
+		target = qqUserInfoURL
+	default:
+		return nil, errors.New("untrusted upstream path")
 	}
 	client := a.qqHTTP
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	c := *client
+	// 不跟随重定向，防止上游或中间层将请求转往目标外地址。
+	c.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("upstream redirect not allowed")
+	}
+	// 目标地址固定为白名单官方端点，查询串单独挂载，避免主机/协议被改写。
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
 	}
+	req.URL.RawQuery = u.RawQuery
 	req.Header.Set("User-Agent", "my-blog/1.0 qq-login module")
-	resp, err := client.Do(req)
+	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +272,7 @@ func (s *reqState) qqGetToken(code string) (string, bool) {
 	params.Set("client_secret", appkey)
 	params.Set("code", code)
 	params.Set("redirect_uri", s.qqCallbackURL())
-	body, err := s.app.qqHTTPGet(s.ctx, qqTokenURL+"?"+params.Encode())
+	body, err := s.app.qqHTTPGet(s.ctx, qqGrantURL+"?"+params.Encode())
 	if err != nil {
 		return "", false
 	}
@@ -329,7 +346,7 @@ func (s *reqState) qqUserByOpenID(openid string) (uint64, error) {
 	if row == nil {
 		return 0, nil
 	}
-	return uint64(row.Int64("user_id")), nil
+	return rowUint64(row, "user_id"), nil
 }
 
 // registerQQHooks 注册登录页入口与后台资料卡；输出经 html/template 信任边界前的显式转义。

@@ -26,12 +26,25 @@ type User struct {
 	CreatedAt         time.Time
 }
 
+// int64ToUint64 把数据库自增 ID 等有符号整数转为非负 uint64；负数视为无效值归零，避免环绕成巨大 ID。
+func int64ToUint64(v int64) uint64 {
+	if v < 0 {
+		return 0
+	}
+	return uint64(v)
+}
+
+// rowUint64 读取无符号整数字段，复用 int64ToUint64 的非负校验。
+func rowUint64(row store.Row, key string) uint64 {
+	return int64ToUint64(row.Int64(key))
+}
+
 func userFromRow(row store.Row) *User {
 	if row == nil {
 		return nil
 	}
 	u := &User{
-		ID:        uint64(row.Int64("id")),
+		ID:        rowUint64(row, "id"),
 		Username:  row.Str("username"),
 		Nickname:  row.Str("nickname"),
 		Password:  row.Str("password"),
@@ -43,7 +56,7 @@ func userFromRow(row store.Row) *User {
 		Status:    row.Int("status"),
 		IsBanned:  row.Bool("is_banned"),
 		IsDeleted: row.Bool("is_deleted"),
-		LoginFail: uint64(row.Int64("login_fail")),
+		LoginFail: rowUint64(row, "login_fail"),
 		CreatedAt: row.Time("created_at"),
 	}
 	if t := row.Time("password_changed_at"); !t.IsZero() {
@@ -80,7 +93,7 @@ func categoryFromRow(row store.Row) *Category {
 	if row == nil {
 		return nil
 	}
-	return &Category{ID: uint64(row.Int64("id")), Name: row.Str("name"), Slug: row.Str("slug"), Description: row.Str("description"), Sort: row.Int("sort"), Count: row.Int("count")}
+	return &Category{ID: rowUint64(row, "id"), Name: row.Str("name"), Slug: row.Str("slug"), Description: row.Str("description"), Sort: row.Int("sort"), Count: row.Int("count")}
 }
 
 // Post 对应文章/独立页面；正文始终为 Markdown 原文。
@@ -110,18 +123,18 @@ func postFromRow(row store.Row) *Post {
 		return nil
 	}
 	return &Post{
-		ID:         uint64(row.Int64("id")),
-		AuthorID:   uint64(row.Int64("author_id")),
+		ID:         rowUint64(row, "id"),
+		AuthorID:   rowUint64(row, "author_id"),
 		Title:      row.Str("title"),
 		Slug:       row.Str("slug"),
 		Content:    row.Str("content"),
 		Excerpt:    row.Str("excerpt"),
-		CategoryID: uint64(row.Int64("category_id")),
+		CategoryID: rowUint64(row, "category_id"),
 		Cover:      row.Str("cover"),
 		Status:     row.Str("status"),
 		IsPage:     row.Bool("is_page"),
 		IsTop:      row.Bool("is_top"),
-		Views:      uint64(row.Int64("views")),
+		Views:      rowUint64(row, "views"),
 		CreatedAt:  row.Time("created_at"),
 		UpdatedAt:  row.Time("updated_at"),
 	}
@@ -147,10 +160,10 @@ func commentFromRow(row store.Row) *Comment {
 		return nil
 	}
 	return &Comment{
-		ID:        uint64(row.Int64("id")),
-		PostID:    uint64(row.Int64("post_id")),
-		UserID:    uint64(row.Int64("user_id")),
-		ParentID:  uint64(row.Int64("parent_id")),
+		ID:        rowUint64(row, "id"),
+		PostID:    rowUint64(row, "post_id"),
+		UserID:    rowUint64(row, "user_id"),
+		ParentID:  rowUint64(row, "parent_id"),
 		Content:   row.Str("content"),
 		Status:    row.Str("status"),
 		CreatedAt: row.Time("created_at"),
@@ -176,8 +189,8 @@ func logFromRow(row store.Row) *LogEntry {
 		return nil
 	}
 	return &LogEntry{
-		ID:        uint64(row.Int64("id")),
-		UserID:    uint64(row.Int64("user_id")),
+		ID:        rowUint64(row, "id"),
+		UserID:    rowUint64(row, "user_id"),
 		Role:      row.Str("role"),
 		Category:  row.Str("category"),
 		Action:    row.Str("action"),
