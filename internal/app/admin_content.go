@@ -604,7 +604,7 @@ func (a *App) adminPostDelete(s *reqState) {
 			a.writeInternalError(s.w, s.r)
 			return
 		}
-		s.audit("content", "post.delete", "success", map[string]any{"post_id": id})
+		s.audit("post", "post.delete", "success", map[string]any{"post_id": id})
 		s.flashSet("success", s.adminT("admin.post.trashed"))
 	}
 	s.redirect(a.adminReturnURL(s, "post/list&status=trash"))
@@ -623,7 +623,7 @@ func (a *App) adminPostRestore(s *reqState) {
 			return
 		}
 		if affected > 0 {
-			s.audit("content", "post.restore", "success", map[string]any{"post_id": id})
+			s.audit("post", "post.restore", "success", map[string]any{"post_id": id})
 			s.flashSet("success", s.adminT("admin.post.restored"))
 		}
 	}
@@ -1039,5 +1039,5 @@ func (a *App) adminCategoryDelete(s *reqState) {
 			s.flashSet("success", s.adminT("admin.category.deleted"))
 		}
 	}
-	s.redirect(a.adminReturnURL(s, "category/list"))
+	s.redirect(a.adminURL("category/list"))
 }
