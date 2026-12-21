@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -254,8 +255,110 @@ func (a *App) dispatch(s *reqState) {
 	}
 }
 
+const maxRedirectTargetBytes = 2048
+
+// redirect 统一收敛跳转目标：仅允许本站 basePath 下的路径（可带查询串与锚点）与固定的
+// QQ OAuth 授权入口，其余回退首页；输出由校验后的路径段/查询参数重新转义拼装，杜绝请求
+// 输入直接进入 Location 响应头。
 func (s *reqState) redirect(location string) {
-	http.Redirect(s.w, s.r, location, http.StatusFound)
+	base := s.app.basePath()
+	baseOut := ""
+	if base != "" {
+		for _, seg := range strings.Split(strings.TrimPrefix(base, "/"), "/") {
+			baseOut += "/" + url.PathEscape(seg)
+		}
+	}
+	target := baseOut + "/"
+	if location != "" && len(location) <= maxRedirectTargetBytes && !hasUnsafeRedirectChars(location) {
+		if u, err := url.Parse(location); err == nil && u.User == nil && u.Opaque == "" {
+			ok := false
+			queryBase := ""
+			rawQuery := ""
+			fragment := ""
+			withFragment := false
+			switch {
+			case u.Scheme == "" && u.Host == "":
+				rawPath := location
+				if i := strings.IndexAny(rawPath, "?#"); i >= 0 {
+					rawPath = rawPath[:i]
+				}
+				escapedPath := strings.ToLower(u.EscapedPath())
+				if strings.HasPrefix(rawPath, "/") && !strings.Contains(rawPath, "//") &&
+					!strings.Contains(escapedPath, "%2f") && !strings.Contains(escapedPath, "%5c") &&
+					!strings.Contains(u.Path, "\\") && !hasUnsafeRedirectChars(u.Path) && !hasUnsafeRedirectChars(u.Fragment) &&
+					strings.HasPrefix(u.Path, base+"/") {
+					rest := strings.TrimPrefix(strings.TrimPrefix(u.Path, base), "/")
+					segs := strings.Split(rest, "/")
+					safe := true
+					for _, seg := range segs {
+						if seg == "." || seg == ".." || strings.Contains(seg, "..") {
+							safe = false
+							break
+						}
+					}
+					if safe {
+						built := baseOut
+						if rest == "" {
+							built += "/"
+						} else {
+							for _, seg := range segs {
+								built += "/" + url.PathEscape(seg)
+							}
+						}
+						queryBase, rawQuery, fragment, withFragment, ok = built, u.RawQuery, u.Fragment, true, true
+					}
+				}
+			case u.Scheme == "https" && u.Host == "graph.qq.com" && u.Port() == "" && u.Path == "/oauth2.0/authorize" &&
+				u.RawPath == "" && u.Fragment == "" && strings.HasPrefix(location, qqAuthURL+"?"):
+				// QQ OAuth 授权地址由常量与服务端配置拼装，保留该唯一受信外部入口。
+				queryBase, rawQuery, ok = qqAuthURL, u.RawQuery, true
+			}
+			if ok {
+				out := queryBase
+				if rawQuery != "" {
+					emitted := false
+					for _, pair := range strings.Split(rawQuery, "&") {
+						if pair == "" {
+							continue
+						}
+						rawKey, rawVal := pair, ""
+						if eq := strings.IndexByte(pair, '='); eq >= 0 {
+							rawKey, rawVal = pair[:eq], pair[eq+1:]
+						}
+						key, kerr := url.QueryUnescape(rawKey)
+						val, verr := url.QueryUnescape(rawVal)
+						if kerr != nil || verr != nil {
+							ok = false
+							break
+						}
+						if emitted {
+							out += "&"
+						} else {
+							out += "?"
+						}
+						out += url.QueryEscape(key) + "=" + url.QueryEscape(val)
+						emitted = true
+					}
+				}
+				if ok {
+					if withFragment && fragment != "" {
+						out += "#" + url.PathEscape(fragment)
+					}
+					target = out
+				}
+			}
+		}
+	}
+	http.Redirect(s.w, s.r, target, http.StatusFound)
+}
+
+func hasUnsafeRedirectChars(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c < 0x20 || c == 0x7f || c == '\\' {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) isStaticPath(path string) bool {
