@@ -19,9 +19,10 @@ const (
 )
 
 var (
-	emailPattern = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_` + "`" + `{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$`)
-	phonePattern = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
-	slugPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,99}$`)
+	emailPattern      = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_` + "`" + `{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$`)
+	phonePattern      = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
+	slugPattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,99}$`)
+	headerNamePattern = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 )
 
 func (s *reqState) values(scope inputScope) (url.Values, url.Values) {
@@ -182,9 +183,31 @@ func remoteIP(r *http.Request) string {
 	return ip.String()
 }
 
+// forwardedHeaderIP 取单个转发标头值的首跳 IP；空白、非法项或逗号后其它值均不改变结果。
+// IPv4-mapped IPv6 归一为 IPv4，允许常见的方括号 IPv6 写法，拒绝带端口等非纯 IP 值。
+func forwardedHeaderIP(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", false
+	}
+	first := strings.TrimSpace(strings.SplitN(raw, ",", 2)[0])
+	if len(first) >= 2 && first[0] == '[' && first[len(first)-1] == ']' {
+		first = first[1 : len(first)-1]
+	}
+	ip := net.ParseIP(first)
+	if ip == nil {
+		return "", false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String(), true
+	}
+	return ip.String(), true
+}
+
 // clientIP 是唯一允许读取客户端地址的函数；默认只信 RemoteAddr。
 // 启用 ip_header_enabled 时仍要求直连对端命中 trusted_proxy_cidrs（与 isHTTPS 一致），
 // 未受信直连客户端无法伪造转发标头影响限流与审计。
+// 1Panel/OpenResty 容器反代经 Docker 网段连入时，须由管理员显式把对端/网段加入可信列表。
 func clientIP(r *http.Request, opts map[string]string) string {
 	remote := remoteIP(r)
 	if opts["ip_header_enabled"] != "1" {
@@ -199,16 +222,18 @@ func clientIP(r *http.Request, opts map[string]string) string {
 	}
 	for _, name := range strings.Split(opts["ip_header_name"], ",") {
 		name = strings.TrimSpace(name)
-		if name == "" || !regexp.MustCompile(`^[A-Za-z0-9-]+$`).MatchString(name) {
+		if name == "" || !headerNamePattern.MatchString(name) {
 			continue
 		}
-		raw := strings.TrimSpace(r.Header.Get(name))
-		if raw == "" {
-			continue
-		}
-		first := strings.TrimSpace(strings.Split(raw, ",")[0])
-		if ip := net.ParseIP(first); ip != nil {
-			return ip.String()
+		// 同名多行标头按出现顺序取首个非空行；首行首跳非法即放弃该标头，尝试下一个配置标头。
+		for _, raw := range r.Header.Values(name) {
+			if strings.TrimSpace(raw) == "" {
+				continue
+			}
+			if ip, ok := forwardedHeaderIP(raw); ok {
+				return ip
+			}
+			break
 		}
 	}
 	return remote

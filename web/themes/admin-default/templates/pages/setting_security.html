@@ -40,12 +40,12 @@
 </div>
 <div class="switch-list">
 <div class="switch-item"><div class="switch-copy"><strong>密码到期强制修改</strong><small>启用后按有效期要求改密</small></div><input type="checkbox" name="pwd_expire_enabled" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.pwd_expire_enabled "1"}} checked{{end}}></div>
-<div class="switch-item"><div class="switch-copy"><strong>信任反向代理 IP 标头</strong><small>仅在可信反代或 CDN 后启用</small></div><input type="checkbox" name="ip_header_enabled" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.ip_header_enabled "1"}} checked{{end}}></div>
+<div class="switch-item"><div class="switch-copy"><strong>信任反向代理 IP 标头</strong><small>仅在可信反代/CDN 后启用；1Panel 容器反代需开启</small></div><input type="checkbox" name="ip_header_enabled" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.ip_header_enabled "1"}} checked{{end}}></div>
 <div class="switch-item"><div class="switch-copy"><strong>仅签名扩展包</strong><small>L3 Wasm 与渲染扩展必须具有受信签名</small></div><input type="checkbox" name="require_signed_packages" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.require_signed_packages "1"}} checked{{end}}></div>
 <div class="switch-item"><div class="switch-copy"><strong>调试日志</strong><small>生产环境保持关闭</small></div><input type="checkbox" name="debug" value="1" lay-skin="switch" lay-text="开启|关闭"{{if eq .opts.debug "1"}} checked{{end}}></div>
 </div>
-<div class="layui-form-item"><label class="v-label" for="ipHeaderName">IP 标头名称</label><input class="layui-input" type="text" id="ipHeaderName" name="ip_header_name" maxlength="255" value="{{.opts.ip_header_name}}" placeholder="例如 X-Forwarded-For" autocomplete="off"></div>
-<div class="layui-form-item"><label class="v-label" for="trustedProxyCIDRs">可信代理 IP/CIDR</label><textarea class="layui-textarea" id="trustedProxyCIDRs" name="trusted_proxy_cidrs" rows="3" maxlength="4000" placeholder="逗号、空白或换行分隔，如 127.0.0.1/32 与 ::1/128；留空表示不信任任何转发头">{{.trustedProxyCIDRs}}</textarea><p class="muted">仅当直连对端命中此列表且 X-Forwarded-Proto=https 时才视为 HTTPS；留空表示不信任任何转发头。</p></div>
+<div class="layui-form-item"><label class="v-label" for="ipHeaderName">IP 标头名称</label><input class="layui-input" type="text" id="ipHeaderName" name="ip_header_name" maxlength="255" value="{{.opts.ip_header_name}}" placeholder="例如 X-Forwarded-For 或 X-Real-IP" autocomplete="off"><p class="muted">{{adminT "admin.security.ip_header_name_hint"}}</p></div>
+<div class="layui-form-item"><label class="v-label" for="trustedProxyCIDRs">可信代理 IP/CIDR</label><textarea class="layui-textarea" id="trustedProxyCIDRs" name="trusted_proxy_cidrs" rows="3" maxlength="4000" placeholder="逗号、空白或换行分隔，如 127.0.0.1/32 与 ::1/128；1Panel 容器反代可填容器网关 IP 或 Docker 网段，如 172.17.0.1/32、172.17.0.0/16">{{.trustedProxyCIDRs}}</textarea><p class="muted">仅当直连对端命中此列表时，才采信 IP 标头及 X-Forwarded-Proto=https（Secure Cookie）；留空表示不信任任何转发头。</p><p class="muted">{{adminT "admin.security.proxy_1panel_hint"}}</p></div>
 </div>
 <div class="card settings-card">
 <h3>受信扩展签名公钥</h3>

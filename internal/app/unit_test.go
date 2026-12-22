@@ -194,6 +194,115 @@ func TestClientIPAndThrottleKey(t *testing.T) {
 	}
 }
 
+// 1Panel OpenResty 容器经 Docker 网络连入 Go：默认不信任容器私网，显式配置可信 CIDR 后取真实客户端 IP。
+func TestClientIP1PanelContainerProxy(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "172.17.0.1:53210"
+	r.Header.Set("X-Forwarded-For", " 203.0.113.20 , 172.17.0.1")
+	r.Header.Set("X-Real-IP", "203.0.113.20")
+
+	// 仅开启信任标头、未把容器对端加入可信列表：仍回退直连地址，不默认信任 Docker 网段。
+	if got := clientIP(r, map[string]string{"ip_header_enabled": "1", "ip_header_name": "X-Forwarded-For"}); got != "172.17.0.1" {
+		t.Fatalf("container peer must not be trusted by default: %q", got)
+	}
+	// 关闭信任标头时即使可信列表命中也不读取标头。
+	off := map[string]string{"ip_header_enabled": "0", "ip_header_name": "X-Forwarded-For", "trusted_proxy_cidrs": "172.17.0.0/16"}
+	if got := clientIP(r, off); got != "172.17.0.1" {
+		t.Fatalf("disabled header switch must ignore trusted list: %q", got)
+	}
+	// 显式把 Docker 网关/网段加入可信代理后，取 XFF 首跳真实客户端。
+	on := map[string]string{"ip_header_enabled": "1", "ip_header_name": "X-Forwarded-For", "trusted_proxy_cidrs": "127.0.0.1/32, ::1/128, 172.17.0.0/16"}
+	if got := clientIP(r, on); got != "203.0.113.20" {
+		t.Fatalf("trusted docker subnet should honor XFF first hop: %q", got)
+	}
+	// 容器场景也常用 X-Real-IP；首跳非法后按配置顺序尝试下一标头，非法标头名跳过。
+	realIPOnly := map[string]string{
+		"ip_header_enabled": "1", "ip_header_name": "bad_header,X-Forwarded-For, X-Real-IP",
+		"trusted_proxy_cidrs": "172.17.0.1/32",
+	}
+	r.Header.Set("X-Forwarded-For", "garbage, 203.0.113.21")
+	if got := clientIP(r, realIPOnly); got != "203.0.113.20" {
+		t.Fatalf("invalid XFF first hop should fall through to X-Real-IP: %q", got)
+	}
+	// 首跳空白、非法项、带端口等均回退直连地址。
+	for _, bad := range []string{", 203.0.113.22", "   ", "unknown", "203.0.113.22:443", "[2001:db8::1", "203.0.113.22, 10.0.0.1"} {
+		r.Header.Set("X-Forwarded-For", bad)
+		r.Header.Del("X-Real-IP")
+		want := "172.17.0.1"
+		if bad == "203.0.113.22, 10.0.0.1" {
+			want = "203.0.113.22"
+		}
+		if got := clientIP(r, on); got != want {
+			t.Fatalf("XFF %q => %q want %q", bad, got, want)
+		}
+	}
+	// 方括号 IPv6 首跳可识别并归一。
+	r.Header.Set("X-Forwarded-For", " [2001:db8::7] , 172.17.0.1")
+	if got := clientIP(r, on); got != "2001:db8::7" {
+		t.Fatalf("bracketed IPv6 first hop: %q", got)
+	}
+
+	// 同名多行标头按出现顺序取首个非空行的首跳。
+	multi := httptest.NewRequest(http.MethodGet, "/", nil)
+	multi.RemoteAddr = "172.18.0.5:40000"
+	multi.Header.Add("X-Forwarded-For", "203.0.113.30, 172.18.0.1")
+	multi.Header.Add("X-Forwarded-For", "198.51.100.99")
+	multiOpts := map[string]string{"ip_header_enabled": "1", "ip_header_name": "X-Forwarded-For", "trusted_proxy_cidrs": "172.18.0.0/16"}
+	if got := clientIP(multi, multiOpts); got != "203.0.113.30" {
+		t.Fatalf("multi-line XFF first value should win: %q", got)
+	}
+
+	// IPv4-mapped IPv6 直连对端与标头地址均归一为 IPv4。
+	mapped := httptest.NewRequest(http.MethodGet, "/", nil)
+	mapped.RemoteAddr = "[::ffff:172.18.0.5]:40000"
+	mapped.Header.Set("X-Forwarded-For", "::ffff:203.0.113.31")
+	if got := clientIP(mapped, multiOpts); got != "203.0.113.31" {
+		t.Fatalf("IPv4-mapped peer/header should normalize: %q", got)
+	}
+	// 未命中可信列表的容器网段伪造 XFF 仍被忽略。
+	mapped.Header.Set("X-Forwarded-For", "203.0.113.32")
+	untrusted := map[string]string{"ip_header_enabled": "1", "ip_header_name": "X-Forwarded-For", "trusted_proxy_cidrs": "172.17.0.0/16"}
+	if got := clientIP(mapped, untrusted); got != "172.18.0.5" {
+		t.Fatalf("untrusted container network must ignore spoofed header: %q", got)
+	}
+	// 可信列表损坏时 fail-close，不信任任何标头。
+	corrupt := map[string]string{"ip_header_enabled": "1", "ip_header_name": "X-Forwarded-For", "trusted_proxy_cidrs": "172.18.0.0/16,bad"}
+	if got := clientIP(mapped, corrupt); got != "172.18.0.5" {
+		t.Fatalf("corrupted trusted CIDR list must fail closed: %q", got)
+	}
+}
+
+// 后台安全设置页与中英文语言包均提供 1Panel 容器反代配置提示，且不新增模板上下文键。
+func TestAdminSecurity1PanelProxyHint(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("..", "..", "web", "themes", "admin-default", "templates", "pages", "setting_security.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range []string{
+		`{{adminT "admin.security.ip_header_name_hint"}}`,
+		`{{adminT "admin.security.proxy_1panel_hint"}}`,
+		`name="trusted_proxy_cidrs"`,
+		`172.17.0.0/16`,
+		`X-Real-IP`,
+	} {
+		if !strings.Contains(string(page), marker) {
+			t.Errorf("setting_security.html missing 1Panel proxy hint marker %q", marker)
+		}
+	}
+	packs, _ := loadLangPacks(filepath.Join("..", "..", "web", "themes", "admin-default"))
+	for _, code := range []string{"zh_CN", "en_US"} {
+		for _, key := range []string{"admin.security.ip_header_name_hint", "admin.security.proxy_1panel_hint", "admin.security.trusted_proxies_invalid"} {
+			if strings.TrimSpace(packs[code][key]) == "" {
+				t.Errorf("%s language pack missing %s", code, key)
+			}
+		}
+		msg := packs[code]["admin.security.proxy_1panel_hint"]
+		if !strings.Contains(msg, "1Panel") || !strings.Contains(msg, "172.17.0.0/16") {
+			t.Errorf("%s 1Panel hint lacks required config guidance: %q", code, msg)
+		}
+	}
+}
+
 func TestURLGeneratorRewriteAndCompatibility(t *testing.T) {
 	a := &App{cfg: configWithBase("/blog")}
 	s := &reqState{app: a, opts: map[string]string{"rewrite_enabled": "1"}}
