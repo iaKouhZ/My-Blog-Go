@@ -432,6 +432,8 @@ button.layui-btn[disabled] { opacity: .55; cursor: not-allowed; }
 
 /* ===== 表格 ===== */
 .table-wrap {
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   border: 1px solid var(--border-color);
@@ -805,11 +807,14 @@ input.invalid.layui-input { border-color: var(--danger); }
   gap: 18px;
   align-items: start;
 }
-.quick-list { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+/* 网格子项可收缩，避免表格/快捷入口撑宽卡片 */
+.dash-grid > * { min-width: 0; }
+.quick-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .quick-link {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: 4px;
@@ -818,9 +823,9 @@ input.invalid.layui-input { border-color: var(--danger); }
   background: var(--bg-main);
 }
 .quick-link:hover { border-color: var(--accent); background: rgba(74, 124, 126, .08); color: var(--accent-dark); }
-.quick-link .layui-icon { font-size: 15px; color: var(--accent); }
-.quick-link span { flex: 1; }
-.quick-link .arrow { color: var(--text-secondary); font-size: 12px; }
+.quick-link .layui-icon { flex: none; font-size: 15px; color: var(--accent); }
+.quick-link span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.quick-link .arrow { flex: none; color: var(--text-secondary); font-size: 12px; }
 /* ===== 文章编辑器 / 上传 ===== */
 .post-meta-row .filter-field { min-width: 150px; }
 .title-input.layui-input {
@@ -1304,7 +1309,7 @@ html.darkmode .layui-layer-btn .layui-layer-btn1:hover { border-color: var(--acc
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 1024px) {
-  .dash-grid { grid-template-columns: 1fr; }
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
   .category-layout { grid-template-columns: 1fr; }
   .profile-layout { grid-template-columns: 210px minmax(0, 1fr); }
   .form-grid { grid-template-columns: 1fr; }
@@ -1339,7 +1344,7 @@ html.darkmode .layui-layer-btn .layui-layer-btn1:hover { border-color: var(--acc
   .card { padding: 14px; }
   .layui-card-body { padding: 14px; }
   .page-head h1 { font-size: 17px; }
-  .quick-list { grid-template-columns: 1fr; }
+  .quick-list { grid-template-columns: minmax(0, 1fr); }
   .pager a,
   .pager span { padding: 0 9px; }
   .filter-field { flex: 1 1 100%; }
