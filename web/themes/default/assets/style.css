@@ -2,7 +2,7 @@
 Theme Name: Default（宣纸极简）
 Author: Custom Blog
 Version: 2.1.0
-Description: 致敬 qyqiu.cn（Hendrix 主题）的宣纸风极简主题：思源宋体排版、固定左侧栏、青绿主色、明暗切换。
+Description: 致敬 qyqiu.cn（Hendrix 主题）的宣纸风极简主题：浏览器默认字体排版、固定左侧栏、青绿主色、明暗切换。
 */
 
 /* ===== 设计变量（宣纸配色） ===== */
@@ -19,9 +19,7 @@ Description: 致敬 qyqiu.cn（Hendrix 主题）的宣纸风极简主题：思�
     /* 印章红：中式对色辅助色，用于置顶印章、引用标记、当前页码 */
     --seal: #9E3B2B;
     --seal-dark: #7E2F22;
-    /* 全局衬线排版：中英文统一衬线，拉丁字符由衬线中文字体自带的字形承接 */
-    --font-serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
-    --font-sans: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+    /* 正文/标题/表单控件使用浏览器默认字体，仅代码保留等宽字体 */
     --card-radius: 6px;
     --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     --sidebar-width: 280px;
@@ -39,7 +37,6 @@ html {
 }
 
 body {
-    font-family: var(--font-serif);
     font-size: 17px;
     line-height: 1.9;
     color: var(--text-primary);
@@ -49,6 +46,7 @@ body {
     /* 明暗切换时的底色/文字色过渡 */
     transition: background-color var(--transition), color var(--transition);
 }
+button, input, select, textarea { font-family: inherit; }
 
 h1, h2, h3, h4, h5, h6 { font-weight: 600; line-height: 1.5; color: var(--text-primary); letter-spacing: 0.02em; }
 h1 { font-size: 32px; }
@@ -118,7 +116,6 @@ p { margin-bottom: 1.2em; }
     border: 1px solid var(--border-color);
     border-radius: var(--card-radius);
     background: var(--bg-card);
-    font-family: var(--font-serif);
     font-size: 14px;
     color: var(--text-primary);
     outline: none;
@@ -285,7 +282,6 @@ p { margin-bottom: 1.2em; }
     background: var(--bg-card);
     color: var(--text-secondary);
     cursor: pointer;
-    font-family: var(--font-serif);
     transition: all var(--transition);
 }
 .toolbar-btn:hover { border-color: var(--accent); color: var(--accent); }
@@ -510,7 +506,7 @@ p { margin-bottom: 1.2em; }
 .comment-actions .comment-action-link,
 .comment-actions .comment-action-btn {
     background: none; border: 0; padding: 0;
-    font-family: var(--font-serif); font-size: 13px;
+    font-size: 13px;
     color: var(--text-secondary); cursor: pointer;
     text-decoration: underline; text-underline-offset: 2px;
 }
@@ -523,7 +519,7 @@ p { margin-bottom: 1.2em; }
     width: 100%; min-height: 90px; resize: vertical;
     padding: 8px 12px; margin-bottom: 8px;
     border: 1px solid var(--border-color); border-radius: var(--card-radius);
-    background: var(--bg-card); font-family: var(--font-serif);
+    background: var(--bg-card);
     font-size: 15px; color: var(--text-primary); outline: none;
 }
 .comment-edit-form textarea:focus { border-color: var(--accent); }
@@ -546,7 +542,6 @@ p { margin-bottom: 1.2em; }
     border: 1px solid var(--border-color);
     border-radius: var(--card-radius);
     background: var(--bg-card);
-    font-family: var(--font-serif);
     font-size: 15px;
     color: var(--text-primary);
     outline: none;
@@ -562,7 +557,6 @@ p { margin-bottom: 1.2em; }
     color: #fff;
     border: none;
     border-radius: var(--card-radius);
-    font-family: var(--font-serif);
     font-size: 15px;
     cursor: pointer;
     transition: background var(--transition);
@@ -574,7 +568,6 @@ p { margin-bottom: 1.2em; }
     background: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: var(--card-radius);
-    font-family: var(--font-serif);
     font-size: 13px;
     color: var(--text-secondary);
     cursor: pointer;
@@ -788,7 +781,6 @@ p { margin-bottom: 1.2em; }
 .footer-logout {
     background: none; border: 0; padding: 0;
     color: var(--accent); font-size: 13px;
-    font-family: var(--font-serif);
     cursor: pointer; text-decoration: underline;
 }
 
