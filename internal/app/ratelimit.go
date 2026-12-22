@@ -108,7 +108,7 @@ func (a *App) takeThrottle(ctx context.Context, key throttleKey, max, windowSeco
 			"user_id":    0,
 			"data_key":   string(key),
 			"data_value": strconv.FormatInt(start, 10) + "|" + strconv.FormatInt(count, 10),
-			"expires_at": time.Unix(start+int64(expireWindow)+60, 0),
+			"expires_at": time.Unix(start+int64(expireWindow)+60, 0).In(a.currentLocation()),
 			"created_at": nowTime,
 			"updated_at": nowTime,
 		}, []string{"data_value", "expires_at", "updated_at"})

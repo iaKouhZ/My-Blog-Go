@@ -83,6 +83,9 @@ const auditExportLimit = 5000
 // buildAuditCSV 生成带 UTF-8 BOM 的审计日志 CSV。
 // entries 按 id 倒序传入；超出 auditExportLimit 时仅保留最近 auditExportLimit 条并追加截断提示行。
 func buildAuditCSV(headers []string, entries []*LogEntry, loc *time.Location, truncatedNotice string) ([]byte, bool, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
 	truncated := len(entries) > auditExportLimit
 	if truncated {
 		entries = entries[:auditExportLimit]
@@ -172,7 +175,7 @@ func (a *App) adminLogExport(s *reqState) {
 		entries = append(entries, logFromRow(row))
 	}
 	headers := []string{"ID", s.adminT("admin.log.col_time"), s.adminT("admin.log.csv_user_id"), s.adminT("admin.user.col_role"), s.adminT("admin.log.col_category"), s.adminT("admin.log.col_action"), s.adminT("admin.log.col_result"), "IP", "UA", s.adminT("admin.log.col_detail")}
-	csvData, truncated, err := buildAuditCSV(headers, entries, a.loc, s.adminT("admin.log.export_truncated", auditExportLimit))
+	csvData, truncated, err := buildAuditCSV(headers, entries, a.currentLocation(), s.adminT("admin.log.export_truncated", auditExportLimit))
 	if err != nil {
 		a.logError("audit csv build failed", err)
 		a.writeInternalError(s.w, s.r)

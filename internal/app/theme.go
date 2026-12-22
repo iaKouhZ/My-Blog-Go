@@ -575,7 +575,7 @@ func (s *reqState) templateFuncs(pack *themePack) template.FuncMap {
 		"applyFilters":          func(name string, value any, args ...any) any { return a.applyFilterValue(s, name, value, args...) },
 		"hasCap":                s.checkCap,
 		"isAdmin":               s.isAdmin,
-		"formatDateTime":        func(t any) string { return formatDateTimeValue(t, a.loc) },
+		"formatDateTime":        func(t any) string { return formatDateTimeValue(t, a.currentLocation()) },
 		"add":                   func(a, b int) int { return a + b },
 		"seq":                   seqInts,
 		"list":                  func(v ...any) []any { return v },
@@ -616,6 +616,9 @@ func buildDict(kv ...any) map[string]any {
 }
 
 func formatDateTimeValue(v any, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
 	switch t := v.(type) {
 	case time.Time:
 		if t.IsZero() {
@@ -638,12 +641,12 @@ func (s *reqState) formatDate(v any) string {
 	case time.Time:
 		t = x
 	case string:
-		t, _ = time.ParseInLocation("2006-01-02 15:04:05", x, s.app.loc)
+		t, _ = time.ParseInLocation("2006-01-02 15:04:05", x, s.app.currentLocation())
 	}
 	if t.IsZero() {
 		return ""
 	}
-	return t.In(s.app.loc).Format("2006 年 1 月 2 日")
+	return t.In(s.app.currentLocation()).Format("2006 年 1 月 2 日")
 }
 
 func (s *reqState) themeSettings() map[string]string {

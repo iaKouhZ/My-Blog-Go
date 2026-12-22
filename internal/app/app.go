@@ -44,11 +44,12 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	if cfg.Prefix == "" {
 		cfg.Prefix = "cb_"
 	}
-	db, err := store.Open(ctx, cfg.DSN, cfg.Prefix)
+	loc := siteLocation("Asia/Shanghai")
+	db, err := store.Open(ctx, cfg.DSN, cfg.Prefix, loc)
 	if err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, db: db, loc: time.Local}
+	a := &App{cfg: cfg, db: db, loc: loc}
 	trust, err := signature.LoadTrustStore(cfg.TrustedKeyDir)
 	if err != nil {
 		_ = db.Close()
@@ -68,15 +69,8 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		loc, err = time.LoadLocation("Asia/Shanghai")
-		if err != nil {
-			loc = time.FixedZone("CST", 8*3600)
-		}
-	}
-	// 站点时区仅属于当前 App；修改 time.Local 会与并发 HTTP、数据库时间读取产生数据竞争。
-	a.loc = loc
+	loc = a.applySiteLocation(tz)
+	// 站点时区只作用于当前 App 与数据库存储层，不修改全局 time.Local，避免并发数据竞争。
 	if cfg.SessionStore == "memory" {
 		a.sessions = newMemorySessionStore()
 	} else {

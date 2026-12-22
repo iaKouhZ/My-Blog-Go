@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type queryExecer interface {
@@ -32,6 +33,7 @@ type Cond struct {
 type Query struct {
 	exec      queryExecer
 	prefix    string
+	loc       *time.Location
 	logical   string
 	table     string
 	wheres    []string
@@ -66,7 +68,7 @@ func (q *Query) Where(field, op string, value any) *Query {
 		return q.fail(errors.New("invalid where condition"))
 	}
 	q.wheres = append(q.wheres, field+" "+op+" ?")
-	q.params = append(q.params, value)
+	q.params = append(q.params, normalizeTimeParam(value, q.loc))
 	return q
 }
 
@@ -82,7 +84,7 @@ func (q *Query) WhereIn(field string, values []any) *Query {
 	marks := make([]string, len(values))
 	for i := range values {
 		marks[i] = "?"
-		q.params = append(q.params, values[i])
+		q.params = append(q.params, normalizeTimeParam(values[i], q.loc))
 	}
 	q.wheres = append(q.wheres, field+" IN ("+strings.Join(marks, ",")+")")
 	return q
@@ -131,7 +133,7 @@ func (q *Query) WhereAnyGroups(groups [][]Cond) *Query {
 				return q.fail(errors.New("invalid grouped condition"))
 			}
 			conds = append(conds, c.Field+" "+op+" ?")
-			extra = append(extra, c.Value)
+			extra = append(extra, normalizeTimeParam(c.Value, q.loc))
 		}
 		if len(conds) > 0 {
 			parts = append(parts, "("+strings.Join(conds, " AND ")+")")
@@ -235,14 +237,18 @@ func (q *Query) Select(ctx context.Context, fields ...string) ([]Row, error) {
 		if err := rows.Scan(ptrs...); err != nil {
 			return nil, err
 		}
-		row := make(Row, len(columns))
+		row := make(Row, len(columns)+1)
 		for i, col := range columns {
-			if b, ok := values[i].([]byte); ok {
-				row[col] = string(b)
-			} else {
-				row[col] = values[i]
+			switch v := values[i].(type) {
+			case []byte:
+				row[col] = string(v)
+			case time.Time:
+				row[col] = fromSiteWallClock(v, q.loc)
+			default:
+				row[col] = v
 			}
 		}
+		row[rowLocationKey] = normalizeLocation(q.loc)
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -312,6 +318,8 @@ func (q *Query) CountsBy(ctx context.Context, field string) (map[string]int64, e
 		case []byte:
 			key = string(v)
 		case nil:
+		case time.Time:
+			key = fromSiteWallClock(v, q.loc).Format("2006-01-02 15:04:05")
 		default:
 			key = fmt.Sprint(v)
 		}
@@ -350,7 +358,7 @@ func (q *Query) Insert(ctx context.Context, data map[string]any) (int64, error) 
 	for i, col := range cols {
 		quoted[i] = "`" + col + "`"
 		marks[i] = "?"
-		params[i] = data[col]
+		params[i] = normalizeTimeParam(data[col], q.loc)
 	}
 	query := "INSERT INTO `" + q.table + "` (" + strings.Join(quoted, ",") + ") VALUES (" + strings.Join(marks, ",") + ")"
 	res, err := q.exec.ExecContext(ctx, query, params...)
@@ -379,7 +387,7 @@ func (q *Query) Update(ctx context.Context, data map[string]any) (int64, error) 
 	params := make([]any, 0, len(cols)+len(q.params))
 	for i, col := range cols {
 		sets[i] = "`" + col + "` = ?"
-		params = append(params, data[col])
+		params = append(params, normalizeTimeParam(data[col], q.loc))
 	}
 	params = append(params, q.params...)
 	query := "UPDATE `" + q.table + "` SET " + strings.Join(sets, ",") + q.buildWhere()
@@ -415,7 +423,7 @@ func (q *Query) Upsert(ctx context.Context, data map[string]any, updateFields []
 	for i, col := range cols {
 		quoted[i] = "`" + col + "`"
 		marks[i] = "?"
-		params[i] = data[col]
+		params[i] = normalizeTimeParam(data[col], q.loc)
 	}
 	updates := make([]string, 0, len(updateFields))
 	for _, field := range updateFields {

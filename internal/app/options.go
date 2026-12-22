@@ -139,7 +139,7 @@ var optionDefaults = []struct{ Key, Value string }{
 	{"site_name", "个人博客"},
 	{"site_motto", ""},
 	{"site_description", ""},
-	{"site_created_year", strconv.Itoa(time.Now().Year())},
+	{"site_created_year", strconv.Itoa(time.Now().In(siteLocation("Asia/Shanghai")).Year())},
 	{"posts_per_page", "10"},
 	{"post_audit", "0"},
 	{"comment_audit", "0"},
@@ -224,7 +224,14 @@ func (a *App) SetOption(ctx context.Context, key, value string) error {
 		stored = encrypted
 	}
 	_, err := a.db.Query("options").Upsert(ctx, map[string]any{"option_key": key, "option_value": stored}, []string{"option_value"})
-	return err
+	if err != nil {
+		return err
+	}
+	if key == "timezone" {
+		// 站点时区变更后立即同步存储层换算口径，避免运行中读写偏移。
+		a.applySiteLocation(value)
+	}
+	return nil
 }
 
 // seedDefaults 只在键不存在时插入默认值，绝不覆盖存量 PHP 站设置。
@@ -283,8 +290,41 @@ func jsonString(v any) string {
 	return string(b)
 }
 
+// siteLocation 解析站点时区；空值或非法输入回退到 Asia/Shanghai，最后兜底固定东八区。
+func siteLocation(tz string) *time.Location {
+	name := strings.TrimSpace(tz)
+	if name == "" {
+		name = "Asia/Shanghai"
+	}
+	if loc, err := time.LoadLocation(name); err == nil && loc != nil {
+		return loc
+	}
+	if loc, err := time.LoadLocation("Asia/Shanghai"); err == nil {
+		return loc
+	}
+	return time.FixedZone("CST", 8*3600)
+}
+
+// currentLocation 返回当前站点时区；未初始化时回退默认时区，避免读取 nil。
+func (a *App) currentLocation() *time.Location {
+	if a != nil && a.loc != nil {
+		return a.loc
+	}
+	return siteLocation("Asia/Shanghai")
+}
+
+// applySiteLocation 同步更新 App 与存储层的站点时区，保证读写与显示同一口径。
+func (a *App) applySiteLocation(tz string) *time.Location {
+	loc := siteLocation(tz)
+	if a.db != nil {
+		a.db.SetLocation(loc)
+	}
+	a.loc = loc
+	return loc
+}
+
 // now 格式化为数据库 DATETIME（站点本地时区）。
-func (a *App) now() time.Time { return time.Now().In(a.loc) }
+func (a *App) now() time.Time { return time.Now().In(a.currentLocation()) }
 
 func (a *App) nowString() string { return a.now().Format("2006-01-02 15:04:05") }
 
