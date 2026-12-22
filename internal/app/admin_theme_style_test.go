@@ -48,7 +48,7 @@ func assertAdminFormsConfirmPassword(t *testing.T, file string, actions ...strin
 	}
 }
 
-// PHP 版后台视觉复刻关键标记：暖白宣纸变量、衬线字体栈、layui-layout-admin 三栏、
+// PHP 版后台视觉复刻关键标记：暖白宣纸变量、浏览器默认字体、layui-layout-admin 三栏、
 // 侧栏底部明暗切换、html.darkmode 暗色变量与同源外部 head 启动脚本。
 func TestAdminDefaultThemePHPVisualStyleAndDarkModeBootstrap(t *testing.T) {
 	layout := readAdminThemeFile(t, "templates/layout.html")
@@ -91,7 +91,7 @@ func TestAdminDefaultThemePHPVisualStyleAndDarkModeBootstrap(t *testing.T) {
 		"--danger: #B4503C",
 		"--success: #2F9E5F",
 		"--warn: #C89628",
-		`--font-serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif`,
+		"--font-mono",
 		"html.darkmode",
 		"--bg-main: #1A1A1A",
 		"--bg-side: #161616",
@@ -115,6 +115,15 @@ func TestAdminDefaultThemePHPVisualStyleAndDarkModeBootstrap(t *testing.T) {
 		if !strings.Contains(css, marker) {
 			t.Errorf("admin.css missing PHP-style/theme marker %q", marker)
 		}
+	}
+	// 默认后台使用浏览器默认字体，不得再残留衬线/宋体字体栈。
+	for _, forbidden := range []string{"--font-serif", "--font-sans", "Noto Serif", "Songti SC", "STSong", "SimSun", "serif"} {
+		if strings.Contains(css, forbidden) {
+			t.Errorf("admin.css must use browser default fonts, found %q", forbidden)
+		}
+	}
+	if !strings.Contains(css, "font-family: initial") {
+		t.Error("admin.css must reset body font-family to browser default over Layui stack")
 	}
 
 	initJS := readAdminThemeFile(t, "assets/admin-init.js")
